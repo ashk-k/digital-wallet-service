@@ -8,6 +8,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.ashkaan.digital_wallet_service.repositories.LedgerEntryRepository;
 import com.ashkaan.digital_wallet_service.repositories.TransactionRepository;
 import com.ashkaan.digital_wallet_service.repositories.WalletRepository;
+import com.ashkaan.digital_wallet_service.exceptions.WalletNotFoundException;
 
 import java.math.BigDecimal;
 
@@ -36,11 +37,13 @@ public class DepositService {
           throw new IllegalArgumentException("Deposit should be more than 0");
         }
 
-        Wallet wallet = walletRepository.findById(walletId)
-              .orElseThrow( () -> new IllegalArgumentException("No Wallet Found"));
-                      if (!wallet.getUser().getEmail().equals(email)) {
+        Wallet wallet = walletRepository.findByIdForUpdate(walletId)
+              .orElseThrow(() -> new WalletNotFoundException("No Wallet Found"));
+
+        if (!wallet.getUser().getEmail().equals(email)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your wallet");
         }
+
         Transaction transaction = new Transaction();
         transaction.setType(TransactionType.DEPOSIT);
         transaction.setAmount(amount);

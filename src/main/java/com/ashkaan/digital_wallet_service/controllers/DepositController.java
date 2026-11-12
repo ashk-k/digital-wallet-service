@@ -9,6 +9,8 @@ import org.springframework.security.core.Authentication;
 import com.ashkaan.digital_wallet_service.DepositRequest;
 import com.ashkaan.digital_wallet_service.DepositService;
 
+import jakarta.validation.Valid;
+
 @RestController
 public class DepositController {
 
@@ -19,7 +21,7 @@ public class DepositController {
     }
 
     @PostMapping("/wallets/deposit")
-    public ResponseEntity<String> deposit(@RequestBody DepositRequest request,
+    public ResponseEntity<String> deposit(@Valid @RequestBody DepositRequest request,
                                       Authentication authentication) {
         depositService.deposit(request.getWalletId(), request.getAmount(),
                                authentication.getName());

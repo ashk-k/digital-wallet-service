@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ashkaan.digital_wallet_service.TransferRequest;
 import com.ashkaan.digital_wallet_service.TransferService;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/wallets")
 public class TransferController {
@@ -23,7 +25,7 @@ public class TransferController {
 
     @PostMapping("/transfer")
     public ResponseEntity<String> transfer(
-            @RequestBody TransferRequest request,
+            @Valid @RequestBody TransferRequest request,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             Authentication authentication) {
 

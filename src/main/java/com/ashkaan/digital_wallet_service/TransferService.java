@@ -8,6 +8,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.ashkaan.digital_wallet_service.repositories.LedgerEntryRepository;
 import com.ashkaan.digital_wallet_service.repositories.TransactionRepository;
 import com.ashkaan.digital_wallet_service.repositories.WalletRepository;
+import com.ashkaan.digital_wallet_service.exceptions.WalletNotFoundException;
 
 import java.math.BigDecimal;
 
@@ -44,9 +45,9 @@ public class TransferService {
         Long secondId = Math.max(senderWalletId, receiverWalletId);
 
         Wallet first = walletRepository.findByIdForUpdate(firstId)
-                .orElseThrow(() -> new IllegalArgumentException("Wallet not found"));
+        .orElseThrow(() -> new WalletNotFoundException("Wallet not found"));
         Wallet second = walletRepository.findByIdForUpdate(secondId)
-                .orElseThrow(() -> new IllegalArgumentException("Wallet not found"));
+        .orElseThrow(() -> new WalletNotFoundException("Wallet not found"));
 
         Wallet senderWallet = senderWalletId.equals(firstId) ? first : second;
         Wallet receiverWallet = senderWalletId.equals(firstId) ? second : first;

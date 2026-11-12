@@ -2,9 +2,18 @@ package com.ashkaan.digital_wallet_service;
 
 import java.math.BigDecimal;
 
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
 public class DepositRequest {
-    
+
+    @NotNull(message = "walletId is required")
     private Long walletId;
+
+    @NotNull(message = "amount is required")
+    @Positive(message = "amount must be greater than 0")
+    @Digits(integer = 17, fraction = 2, message = "amount allows max 2 decimal places")
     private BigDecimal amount;
 
     public Long getWalletId() {
