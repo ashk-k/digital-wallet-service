@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ashkaan.digital_wallet_service.TransferRequest;
-import com.ashkaan.digital_wallet_service.TransferService;
+import com.ashkaan.digital_wallet_service.services.TransferService;
 
 import jakarta.validation.Valid;
 

@@ -1,4 +1,4 @@
-package com.ashkaan.digital_wallet_service;
+package com.ashkaan.digital_wallet_service.services;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;

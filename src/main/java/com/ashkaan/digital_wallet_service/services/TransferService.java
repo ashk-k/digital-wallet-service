@@ -1,4 +1,4 @@
-package com.ashkaan.digital_wallet_service;
+package com.ashkaan.digital_wallet_service.services;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -8,6 +8,11 @@ import org.springframework.web.server.ResponseStatusException;
 import com.ashkaan.digital_wallet_service.repositories.LedgerEntryRepository;
 import com.ashkaan.digital_wallet_service.repositories.TransactionRepository;
 import com.ashkaan.digital_wallet_service.repositories.WalletRepository;
+import com.ashkaan.digital_wallet_service.LedgerEntry;
+import com.ashkaan.digital_wallet_service.LedgerEntryType;
+import com.ashkaan.digital_wallet_service.Transaction;
+import com.ashkaan.digital_wallet_service.TransactionType;
+import com.ashkaan.digital_wallet_service.Wallet;
 import com.ashkaan.digital_wallet_service.exceptions.WalletNotFoundException;
 
 import java.math.BigDecimal;

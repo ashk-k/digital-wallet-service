@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ashkaan.digital_wallet_service.TransactionHistoryResponse;
-import com.ashkaan.digital_wallet_service.TransactionsHistoryService;
+import com.ashkaan.digital_wallet_service.services.TransactionsHistoryService;
 
 @RestController
 @RequestMapping("/wallets")

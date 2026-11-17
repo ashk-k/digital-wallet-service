@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.security.core.Authentication;
 
 import com.ashkaan.digital_wallet_service.DepositRequest;
-import com.ashkaan.digital_wallet_service.DepositService;
+import com.ashkaan.digital_wallet_service.services.DepositService;
 
 import jakarta.validation.Valid;
 

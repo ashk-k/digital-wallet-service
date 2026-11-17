@@ -1,4 +1,10 @@
-package com.ashkaan.digital_wallet_service;
+package com.ashkaan.digital_wallet_service.services;
+
+import com.ashkaan.digital_wallet_service.Wallet;
+import com.ashkaan.digital_wallet_service.Transaction;
+import com.ashkaan.digital_wallet_service.TransactionType;
+import com.ashkaan.digital_wallet_service.LedgerEntry;
+import com.ashkaan.digital_wallet_service.LedgerEntryType;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

@@ -5,13 +5,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.ashkaan.digital_wallet_service.AuthService;
-import com.ashkaan.digital_wallet_service.JWTService;
 import com.ashkaan.digital_wallet_service.RegisterRequest;
 import com.ashkaan.digital_wallet_service.RegisterResponse;
 import com.ashkaan.digital_wallet_service.LoginRequest;
 import com.ashkaan.digital_wallet_service.LoginResponse;
 import com.ashkaan.digital_wallet_service.User;
+import com.ashkaan.digital_wallet_service.services.AuthService;
+import com.ashkaan.digital_wallet_service.services.JWTService;
 
 @RestController
 @RequestMapping("/auth")
