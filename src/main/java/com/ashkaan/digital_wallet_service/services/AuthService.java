@@ -1,5 +1,7 @@
 package com.ashkaan.digital_wallet_service.services;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -29,8 +31,8 @@ public class AuthService {
 @Transactional 
 public User register(RegisterRequest request) {
 if (userRepository.findByEmail(request.getEmail()).isPresent()) {
-    throw new RuntimeException("The Email is Already Registered");
-    }
+    throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
+}
 
             User user = new User();
 
@@ -54,10 +56,12 @@ if (userRepository.findByEmail(request.getEmail()).isPresent()) {
 public User login(LoginRequest request) {
 
     User user = userRepository.findByEmail(request.getEmail())
-            .orElseThrow(() -> new RuntimeException("PASSWORD OR EMAIL IS INVALID"));
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Invalid email or password"));
 
     if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-        throw new RuntimeException("EMAIL OR PASSWORD IS INVALID");
+        throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED, "Invalid email or password");
     }
 
     return user;
