@@ -1,4 +1,4 @@
-package com.ashkaan.digital_wallet_service;
+package com.ashkaan.digital_wallet_service.entities;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;

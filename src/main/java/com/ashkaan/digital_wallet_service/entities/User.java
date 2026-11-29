@@ -1,4 +1,4 @@
-package com.ashkaan.digital_wallet_service; //file belongs to this project's folder group
+package com.ashkaan.digital_wallet_service.entities; //file belongs to this project's folder group
 
 //import org.hibernate.Hibernate;
 

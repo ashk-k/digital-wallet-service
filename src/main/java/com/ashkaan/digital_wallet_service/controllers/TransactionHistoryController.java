@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.ashkaan.digital_wallet_service.TransactionHistoryResponse;
+import com.ashkaan.digital_wallet_service.dto.responses.TransactionHistoryResponse;
 import com.ashkaan.digital_wallet_service.services.TransactionsHistoryService;
 
 @RestController

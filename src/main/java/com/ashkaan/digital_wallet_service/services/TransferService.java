@@ -1,21 +1,23 @@
 package com.ashkaan.digital_wallet_service.services;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.ashkaan.digital_wallet_service.entities.LedgerEntry;
+import com.ashkaan.digital_wallet_service.entities.LedgerEntryType;
+import com.ashkaan.digital_wallet_service.entities.Transaction;
+import com.ashkaan.digital_wallet_service.entities.TransactionType;
+import com.ashkaan.digital_wallet_service.entities.Wallet;
+import com.ashkaan.digital_wallet_service.exceptions.WalletNotFoundException;
 import com.ashkaan.digital_wallet_service.repositories.LedgerEntryRepository;
 import com.ashkaan.digital_wallet_service.repositories.TransactionRepository;
 import com.ashkaan.digital_wallet_service.repositories.WalletRepository;
-import com.ashkaan.digital_wallet_service.LedgerEntry;
-import com.ashkaan.digital_wallet_service.LedgerEntryType;
-import com.ashkaan.digital_wallet_service.Transaction;
-import com.ashkaan.digital_wallet_service.TransactionType;
-import com.ashkaan.digital_wallet_service.Wallet;
-import com.ashkaan.digital_wallet_service.exceptions.WalletNotFoundException;
-
-import java.math.BigDecimal;
 
 @Service
 public class TransferService {
@@ -38,6 +40,10 @@ public class TransferService {
     public void transfer(Long senderWalletId, Long receiverWalletId, BigDecimal amount,
                          String email, String idempotencyKey) {
 
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 255) {
+            throw new IllegalArgumentException("Idempotency-Key must be 1 to 255 characters");
+        }
+
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Transfer amount must be greater than zero");
         }
@@ -50,9 +56,9 @@ public class TransferService {
         Long secondId = Math.max(senderWalletId, receiverWalletId);
 
         Wallet first = walletRepository.findByIdForUpdate(firstId)
-        .orElseThrow(() -> new WalletNotFoundException("Wallet not found"));
+                .orElseThrow(() -> new WalletNotFoundException("Wallet not found"));
         Wallet second = walletRepository.findByIdForUpdate(secondId)
-        .orElseThrow(() -> new WalletNotFoundException("Wallet not found"));
+                .orElseThrow(() -> new WalletNotFoundException("Wallet not found"));
 
         Wallet senderWallet = senderWalletId.equals(firstId) ? first : second;
         Wallet receiverWallet = senderWalletId.equals(firstId) ? second : first;
@@ -60,9 +66,24 @@ public class TransferService {
         if (!senderWallet.getUser().getEmail().equals(email)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your wallet");
         }
-        if (transactionRepository.findByIdempotencyKey(idempotencyKey).isPresent()){
-            return ;
+
+        Optional<Transaction> existing = transactionRepository.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            List<LedgerEntry> entries = ledgerEntryRepository.findByTransactionId(existing.get().getId());
+
+            boolean sameRequest = existing.get().getAmount().compareTo(amount) == 0
+                    && entries.stream().anyMatch(e -> e.getEntryType() == LedgerEntryType.DEBIT
+                            && e.getWallet().getId().equals(senderWalletId))
+                    && entries.stream().anyMatch(e -> e.getEntryType() == LedgerEntryType.CREDIT
+                            && e.getWallet().getId().equals(receiverWalletId));
+
+            if (!sameRequest) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Idempotency key already used with a different request");
+            }
+            return;
         }
+
         if (senderWallet.getBalance().compareTo(amount) < 0) {
             throw new IllegalArgumentException("Insufficient balance");
         }
@@ -70,7 +91,6 @@ public class TransferService {
         Transaction transaction = new Transaction();
         transaction.setType(TransactionType.TRANSFER);
         transaction.setAmount(amount);
-
         transaction.setIdempotencyKey(idempotencyKey);
         transactionRepository.save(transaction);
 
@@ -79,7 +99,6 @@ public class TransferService {
         debitEntry.setWallet(senderWallet);
         debitEntry.setEntryType(LedgerEntryType.DEBIT);
         debitEntry.setAmount(amount);
-
         ledgerEntryRepository.save(debitEntry);
 
         LedgerEntry creditEntry = new LedgerEntry();
@@ -87,11 +106,9 @@ public class TransferService {
         creditEntry.setWallet(receiverWallet);
         creditEntry.setEntryType(LedgerEntryType.CREDIT);
         creditEntry.setAmount(amount);
-
         ledgerEntryRepository.save(creditEntry);
 
         senderWallet.setBalance(senderWallet.getBalance().subtract(amount));
-
         receiverWallet.setBalance(receiverWallet.getBalance().add(amount));
 
         walletRepository.save(senderWallet);

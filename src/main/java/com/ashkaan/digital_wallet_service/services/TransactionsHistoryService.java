@@ -2,9 +2,9 @@ package com.ashkaan.digital_wallet_service.services;
 
 import org.springframework.stereotype.Service;
 
-import com.ashkaan.digital_wallet_service.LedgerEntry;
-import com.ashkaan.digital_wallet_service.TransactionHistoryResponse;
-import com.ashkaan.digital_wallet_service.Wallet;
+import com.ashkaan.digital_wallet_service.dto.responses.TransactionHistoryResponse;
+import com.ashkaan.digital_wallet_service.entities.LedgerEntry;
+import com.ashkaan.digital_wallet_service.entities.Wallet;
 import com.ashkaan.digital_wallet_service.repositories.LedgerEntryRepository;
 import com.ashkaan.digital_wallet_service.repositories.WalletRepository;
 

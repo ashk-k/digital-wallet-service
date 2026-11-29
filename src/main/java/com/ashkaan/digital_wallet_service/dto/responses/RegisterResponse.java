@@ -1,4 +1,4 @@
-package com.ashkaan.digital_wallet_service;
+package com.ashkaan.digital_wallet_service.dto.responses;
 
 public class RegisterResponse {
     private Long userId;

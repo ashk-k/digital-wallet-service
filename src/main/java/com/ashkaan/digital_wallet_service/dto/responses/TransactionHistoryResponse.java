@@ -1,7 +1,10 @@
-package com.ashkaan.digital_wallet_service;
+package com.ashkaan.digital_wallet_service.dto.responses;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+
+import com.ashkaan.digital_wallet_service.entities.LedgerEntryType;
+import com.ashkaan.digital_wallet_service.entities.TransactionType;
 
 public class TransactionHistoryResponse {
     

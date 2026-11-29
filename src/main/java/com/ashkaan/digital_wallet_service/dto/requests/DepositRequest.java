@@ -1,4 +1,4 @@
-package com.ashkaan.digital_wallet_service;
+package com.ashkaan.digital_wallet_service.dto.requests;
 
 import java.math.BigDecimal;
 

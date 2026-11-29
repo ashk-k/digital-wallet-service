@@ -5,10 +5,10 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import com.ashkaan.digital_wallet_service.LoginRequest;
-import com.ashkaan.digital_wallet_service.RegisterRequest;
-import com.ashkaan.digital_wallet_service.User;
-import com.ashkaan.digital_wallet_service.Wallet;
+import com.ashkaan.digital_wallet_service.dto.requests.LoginRequest;
+import com.ashkaan.digital_wallet_service.dto.requests.RegisterRequest;
+import com.ashkaan.digital_wallet_service.entities.User;
+import com.ashkaan.digital_wallet_service.entities.Wallet;
 import com.ashkaan.digital_wallet_service.repositories.UserRepository;
 import com.ashkaan.digital_wallet_service.repositories.WalletRepository;
 

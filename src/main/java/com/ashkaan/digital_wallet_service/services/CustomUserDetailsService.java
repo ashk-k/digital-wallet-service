@@ -5,7 +5,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import com.ashkaan.digital_wallet_service.User;
+import com.ashkaan.digital_wallet_service.entities.User;
 import com.ashkaan.digital_wallet_service.repositories.UserRepository;
 
 @Service
