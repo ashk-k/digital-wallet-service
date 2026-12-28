@@ -1,0 +1,66 @@
+const BASE = '/api'
+
+export interface LoginResponse {
+  token: string
+}
+
+export interface RegisterResponse {
+  userId: number
+  name: string
+  email: string
+}
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(
+  path: string,
+  method: string,
+  body?: unknown,
+  token?: string,
+): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
+
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+  const text = await response.text()
+  let data: unknown = null
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = text
+    }
+  }
+
+  if (!response.ok) {
+    const message =
+      typeof data === 'object' && data !== null && 'error' in data
+        ? String((data as { error: unknown }).error)
+        : `Request failed (${response.status})`
+    throw new ApiError(response.status, message)
+  }
+
+  return data as T
+}
+
+export function login(email: string, password: string) {
+  return request<LoginResponse>('/auth/login', 'POST', { email, password })
+}
+
+export function register(name: string, email: string, password: string) {
+  return request<RegisterResponse>('/auth/register', 'POST', { name, email, password })
+}
