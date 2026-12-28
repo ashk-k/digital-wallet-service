@@ -64,3 +64,11 @@ export function login(email: string, password: string) {
 export function register(name: string, email: string, password: string) {
   return request<RegisterResponse>('/auth/register', 'POST', { name, email, password })
 }
+export interface WalletResponse {
+  walletId: number
+  balance: number
+}
+
+export function getMyWallet(token: string) {
+  return request<WalletResponse>('/wallets/me', 'GET', undefined, token)
+}
