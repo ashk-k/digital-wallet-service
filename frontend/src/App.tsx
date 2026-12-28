@@ -4,15 +4,21 @@ import { ApiError, login, register } from './api'
 
 type Mode = 'login' | 'register'
 
+// NEW: storage keys
+const TOKEN_KEY = 'wallet_token'
+const EMAIL_KEY = 'wallet_email'
+
 function App() {
   const [mode, setMode] = useState<Mode>('login')
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  // CHANGED: refresh ke baad storage se value uthao
+  const [email, setEmail] = useState(() => sessionStorage.getItem(EMAIL_KEY) ?? '')
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [token, setToken] = useState<string | null>(null)
+  // CHANGED
+  const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY))
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -27,6 +33,9 @@ function App() {
         setPassword('')
       } else {
         const result = await login(email, password)
+        // NEW: token aur email save karo
+        sessionStorage.setItem(TOKEN_KEY, result.token)
+        sessionStorage.setItem(EMAIL_KEY, email)
         setToken(result.token)
         setPassword('')
       }
@@ -37,12 +46,20 @@ function App() {
     }
   }
 
+  // NEW: logout par storage saaf karo
+  function handleLogout() {
+    sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(EMAIL_KEY)
+    setToken(null)
+    setEmail('')
+  }
+
   if (token) {
     return (
       <div style={{ maxWidth: 360, margin: '80px auto', padding: 16 }}>
         <h1>Digital Wallet</h1>
         <p>Logged in as {email}.</p>
-        <button onClick={() => setToken(null)}>Log out</button>
+        <button onClick={handleLogout}>Log out</button>
       </div>
     )
   }
