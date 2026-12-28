@@ -72,3 +72,15 @@ export interface WalletResponse {
 export function getMyWallet(token: string) {
   return request<WalletResponse>('/wallets/me', 'GET', undefined, token)
 }
+export function depositMoney(
+  walletId: number,
+  amount: string,
+  token: string,
+) {
+  return request<string>(
+    '/wallets/deposit',
+    'POST',
+    { walletId, amount },
+    token,
+  )
+}

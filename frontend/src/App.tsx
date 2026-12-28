@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { ApiError, getMyWallet, login, register } from "./api";
+import { ApiError, depositMoney, getMyWallet, login, register } from "./api";
 import type { WalletResponse } from "./api";
 
 type Mode = "login" | "register";
@@ -27,6 +27,11 @@ function App() {
   const [wallet, setWallet] = useState<WalletResponse | null>(null);
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletError, setWalletError] = useState("");
+  //DEPOSIT STATES
+  const [depositAmount, setDepositAmount] = useState("");
+  const [depositLoading, setDepositLoading] = useState(false);
+  const [depositError, setDepositError] = useState("");
+  const [depositMessage, setDepositMessage] = useState("");
 
   useEffect(() => {
     if (!token) return;
@@ -91,13 +96,65 @@ function App() {
       setLoading(false);
     }
   }
+  async function handleDeposit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
 
+    if (!token || !wallet || depositLoading) return;
+
+    setDepositError("");
+    setDepositMessage("");
+
+    const amount = depositAmount.trim();
+
+    if (!/^\d{1,17}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+      setDepositError(
+        "Enter a valid positive amount with max 2 decimal places.",
+      );
+      return;
+    }
+
+    setDepositLoading(true);
+
+    try {
+      const result = await depositMoney(wallet.walletId, amount, token);
+
+      setDepositMessage(result);
+      setDepositAmount("");
+
+      try {
+        const updatedWallet = await getMyWallet(token);
+        setWallet(updatedWallet);
+        setWalletError("");
+      } catch {
+        setWalletError("Deposit successful, but balance could not refresh.");
+      }
+    } catch (err) {
+      setDepositError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not confirm deposit. Check your balance before retrying.",
+      );
+    } finally {
+      setDepositLoading(false);
+    }
+  }
   // NEW: logout par storage saaf karo
   function handleLogout() {
+    if (depositLoading) return;
+
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(EMAIL_KEY);
+
     setToken(null);
     setEmail("");
+
+    setWallet(null);
+    setWalletError("");
+    setWalletLoading(false);
+
+    setDepositAmount("");
+    setDepositError("");
+    setDepositMessage("");
   }
 
   if (token) {
@@ -122,10 +179,38 @@ function App() {
             <p>
               <strong>Balance:</strong> ₹{wallet.balance.toFixed(2)}
             </p>
+            <h3>Add Money</h3>
+
+            <form onSubmit={handleDeposit} style={{ display: "grid", gap: 12 }}>
+              <label htmlFor="depositAmount">Amount (₹)</label>
+
+              <input
+                id="depositAmount"
+                type="text"
+                inputMode="decimal"
+                placeholder="Enter amount"
+                value={depositAmount}
+                onChange={(e) => setDepositAmount(e.target.value)}
+                disabled={depositLoading}
+                required
+              />
+
+              <button type="submit" disabled={depositLoading}>
+                {depositLoading ? "Processing..." : "Add Money"}
+              </button>
+            </form>
+
+            {depositError && <p style={{ color: "crimson" }}>{depositError}</p>}
+
+            {depositMessage && (
+              <p style={{ color: "seagreen" }}>{depositMessage}</p>
+            )}
           </div>
         )}
 
-        <button onClick={handleLogout}>Log out</button>
+        <button onClick={handleLogout} disabled={depositLoading}>
+          Log out
+        </button>
       </div>
     );
   }
