@@ -7,8 +7,10 @@ import {
   login,
   register,
   transferMoney,
+  getTransactionHistory,
 } from "./api";
-import type { WalletResponse } from "./api";
+
+import type { WalletResponse, TransactionHistoryResponse } from "./api";
 
 type Mode = "login" | "register";
 type PendingTransfer = {
@@ -46,6 +48,17 @@ function App() {
   const [wallet, setWallet] = useState<WalletResponse | null>(null);
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletError, setWalletError] = useState("");
+
+  // TRANSACTION HISTORY STATES
+  const [transactions, setTransactions] = useState<
+    TransactionHistoryResponse[]
+  >([]);
+
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyVersion, setHistoryVersion] = useState(0);
+
+  const walletId = wallet?.walletId;
 
   //DEPOSIT STATES
   const [depositAmount, setDepositAmount] = useState("");
@@ -136,6 +149,44 @@ function App() {
     };
   }, [token]);
 
+  // FETCH TRANSACTION HISTORY
+  useEffect(() => {
+    if (!token || walletId === undefined) return;
+
+    let cancelled = false;
+
+    async function fetchHistory() {
+      setHistoryLoading(true);
+      setHistoryError("");
+
+      try {
+        const result = await getTransactionHistory(walletId!, token!);
+
+        if (!cancelled) {
+          setTransactions(result);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setHistoryError(
+            err instanceof ApiError
+              ? err.message
+              : "Could not load transaction history.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setHistoryLoading(false);
+        }
+      }
+    }
+
+    fetchHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, walletId, historyVersion]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -194,6 +245,7 @@ function App() {
       const result = await depositMoney(wallet.walletId, amount, token);
 
       setDepositMessage(result);
+      setHistoryVersion((previous) => previous + 1);
       setDepositAmount("");
 
       try {
@@ -303,6 +355,7 @@ function App() {
       );
 
       setTransferMessage(result);
+      setHistoryVersion((previous) => previous + 1);
       sessionStorage.removeItem(pendingTransferKey(transfer.senderWalletId));
       setPendingTransfer(null);
       setReceiverWalletId("");
@@ -347,6 +400,10 @@ function App() {
     setWallet(null);
     setWalletError("");
     setWalletLoading(false);
+    setTransactions([]);
+    setHistoryLoading(false);
+    setHistoryError("");
+    setHistoryVersion(0);
 
     setDepositAmount("");
     setDepositError("");
@@ -471,6 +528,71 @@ function App() {
             {transferMessage && (
               <p style={{ color: "seagreen" }}>{transferMessage}</p>
             )}
+            <hr style={{ margin: "24px 0" }} />
+
+            <h3>Transaction History</h3>
+
+            <button
+              type="button"
+              disabled={historyLoading}
+              onClick={() => setHistoryVersion((previous) => previous + 1)}
+            >
+              Refresh History
+            </button>
+
+            {historyLoading && <p>Loading transactions...</p>}
+
+            {historyError && <p style={{ color: "crimson" }}>{historyError}</p>}
+
+            {!historyLoading && !historyError && transactions.length === 0 && (
+              <p>No transactions yet.</p>
+            )}
+
+            {!historyError &&
+              transactions.map((transaction) => (
+                <div
+                  key={`${transaction.transactionId}-${transaction.entryType}`}
+                  style={{
+                    border: "1px solid #555",
+                    borderRadius: 8,
+                    padding: 12,
+                    marginTop: 12,
+                    textAlign: "left",
+                  }}
+                >
+                  <p>
+                    <strong>{transaction.transactionType}</strong>
+                  </p>
+
+                  <p
+                    style={{
+                      color:
+                        transaction.entryType === "CREDIT"
+                          ? "seagreen"
+                          : transaction.entryType === "DEBIT"
+                            ? "crimson"
+                            : "inherit",
+                    }}
+                  >
+                    <strong>
+                      {transaction.entryType === "CREDIT"
+                        ? "+"
+                        : transaction.entryType === "DEBIT"
+                          ? "-"
+                          : ""}
+                      ₹{transaction.amount.toFixed(2)}
+                    </strong>
+                  </p>
+
+                  <p>{transaction.entryType}</p>
+
+                  <small>Transaction ID: {transaction.transactionId}</small>
+
+                  <p>
+                    <small>{transaction.createdAt.replace("T", " ")}</small>
+                  </p>
+                </div>
+              ))}
           </div>
         )}
 

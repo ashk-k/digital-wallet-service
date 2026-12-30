@@ -103,3 +103,22 @@ export function transferMoney(
     { 'Idempotency-Key': idempotencyKey },
   )
 }
+export interface TransactionHistoryResponse {
+  transactionId: number
+  transactionType: string
+  entryType: string
+  amount: number
+  createdAt: string
+}
+
+export function getTransactionHistory(
+  walletId: number,
+  token: string,
+) {
+  return request<TransactionHistoryResponse[]>(
+    `/wallets/${walletId}/transactions`,
+    'GET',
+    undefined,
+    token,
+  )
+}
