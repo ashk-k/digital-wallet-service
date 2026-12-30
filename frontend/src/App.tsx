@@ -1,17 +1,35 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { ApiError, depositMoney, getMyWallet, login, register } from "./api";
+import {
+  ApiError,
+  depositMoney,
+  getMyWallet,
+  login,
+  register,
+  transferMoney,
+} from "./api";
 import type { WalletResponse } from "./api";
 
 type Mode = "login" | "register";
+type PendingTransfer = {
+  senderWalletId: number;
+  receiverWalletId: number;
+  amount: string;
+  idempotencyKey: string;
+};
 
 // NEW: storage keys
 const TOKEN_KEY = "wallet_token";
 const EMAIL_KEY = "wallet_email";
+const PENDING_TRANSFER_KEY = "wallet_pending_transfer";
 
 function App() {
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
+  function pendingTransferKey(walletId: number) {
+    return `${PENDING_TRANSFER_KEY}_${walletId}`;
+  }
+
   // CHANGED: refresh ke baad storage se value uthao
   const [email, setEmail] = useState(
     () => sessionStorage.getItem(EMAIL_KEY) ?? "",
@@ -23,15 +41,27 @@ function App() {
   const [token, setToken] = useState<string | null>(() =>
     sessionStorage.getItem(TOKEN_KEY),
   );
+
   // CHANGED
   const [wallet, setWallet] = useState<WalletResponse | null>(null);
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletError, setWalletError] = useState("");
+
   //DEPOSIT STATES
   const [depositAmount, setDepositAmount] = useState("");
   const [depositLoading, setDepositLoading] = useState(false);
   const [depositError, setDepositError] = useState("");
   const [depositMessage, setDepositMessage] = useState("");
+
+  // TRANSFER STATES
+  const [receiverWalletId, setReceiverWalletId] = useState("");
+  const [transferAmount, setTransferAmount] = useState("");
+  const [transferLoading, setTransferLoading] = useState(false);
+  const [transferError, setTransferError] = useState("");
+  const [transferMessage, setTransferMessage] = useState("");
+
+  const [pendingTransfer, setPendingTransfer] =
+    useState<PendingTransfer | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -48,6 +78,43 @@ function App() {
 
         if (!cancelled) {
           setWallet(result);
+
+          const savedTransfer = sessionStorage.getItem(
+            pendingTransferKey(result.walletId),
+          );
+
+          if (savedTransfer) {
+            try {
+              const pending: PendingTransfer = JSON.parse(savedTransfer);
+
+              if (
+                pending.senderWalletId === result.walletId &&
+                Number.isSafeInteger(pending.receiverWalletId) &&
+                pending.receiverWalletId > 0 &&
+                pending.receiverWalletId !== result.walletId &&
+                typeof pending.amount === "string" &&
+                /^\d{1,17}(\.\d{1,2})?$/.test(pending.amount) &&
+                Number(pending.amount) > 0 &&
+                typeof pending.idempotencyKey === "string" &&
+                pending.idempotencyKey.trim().length > 0 &&
+                pending.idempotencyKey.length <= 255
+              ) {
+                setPendingTransfer(pending);
+                setReceiverWalletId(String(pending.receiverWalletId));
+                setTransferAmount(pending.amount);
+
+                setTransferError(
+                  "An unconfirmed transfer was recovered. Retry the same request.",
+                );
+              } else {
+                setTransferError(
+                  "Saved transfer could not be safely restored.",
+                );
+              }
+            } catch {
+              setTransferError("Could not restore saved transfer.");
+            }
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -82,6 +149,7 @@ function App() {
         setPassword("");
       } else {
         const result = await login(email, password);
+
         // NEW: token aur email save karo
         sessionStorage.setItem(TOKEN_KEY, result.token);
         sessionStorage.setItem(EMAIL_KEY, email);
@@ -99,7 +167,14 @@ function App() {
   async function handleDeposit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!token || !wallet || depositLoading) return;
+    if (
+      !token ||
+      !wallet ||
+      depositLoading ||
+      transferLoading ||
+      pendingTransfer
+    )
+      return;
 
     setDepositError("");
     setDepositMessage("");
@@ -138,9 +213,130 @@ function App() {
       setDepositLoading(false);
     }
   }
+
+  // NEW: Transfer handler yahan add karna hai
+  async function handleTransfer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!token || !wallet || transferLoading || depositLoading) return;
+
+    setTransferError("");
+    setTransferMessage("");
+
+    const receiver = Number(receiverWalletId.trim());
+    const amount = transferAmount.trim();
+
+    if (
+      !/^\d+$/.test(receiverWalletId.trim()) ||
+      !Number.isSafeInteger(receiver) ||
+      receiver <= 0
+    ) {
+      setTransferError("Enter a valid receiver wallet ID.");
+      return;
+    }
+
+    if (receiver === wallet.walletId) {
+      setTransferError("You cannot transfer money to your own wallet.");
+      return;
+    }
+
+    if (!/^\d{1,17}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+      setTransferError(
+        "Enter a valid positive amount with max 2 decimal places.",
+      );
+      return;
+    }
+
+    if (
+      pendingTransfer &&
+      (pendingTransfer.senderWalletId !== wallet.walletId ||
+        pendingTransfer.receiverWalletId !== receiver ||
+        pendingTransfer.amount !== amount)
+    ) {
+      setTransferError(
+        "Resolve the previous transfer before starting a new one.",
+      );
+      return;
+    }
+
+    if (!pendingTransfer && Number(amount) > wallet.balance) {
+      setTransferError("Insufficient balance.");
+      return;
+    }
+
+    if (
+      !pendingTransfer &&
+      sessionStorage.getItem(pendingTransferKey(wallet.walletId)) !== null
+    ) {
+      setTransferError(
+        "An unresolved transfer exists. Check your transaction history before proceeding.",
+      );
+      return;
+    }
+    const transfer = pendingTransfer ?? {
+      senderWalletId: wallet.walletId,
+      receiverWalletId: receiver,
+      amount,
+      idempotencyKey: crypto.randomUUID(),
+    };
+
+    try {
+      sessionStorage.setItem(
+        pendingTransferKey(transfer.senderWalletId),
+        JSON.stringify(transfer),
+      );
+    } catch {
+      setTransferError("Could not save transfer safely. Please try again.");
+      return;
+    }
+
+    setPendingTransfer(transfer);
+    setTransferLoading(true);
+
+    try {
+      const result = await transferMoney(
+        transfer.senderWalletId,
+        transfer.receiverWalletId,
+        transfer.amount,
+        token,
+        transfer.idempotencyKey,
+      );
+
+      setTransferMessage(result);
+      sessionStorage.removeItem(pendingTransferKey(transfer.senderWalletId));
+      setPendingTransfer(null);
+      setReceiverWalletId("");
+      setTransferAmount("");
+
+      try {
+        const updatedWallet = await getMyWallet(token);
+        setWallet(updatedWallet);
+        setWalletError("");
+      } catch {
+        setWalletError("Transfer successful, but balance could not refresh.");
+      }
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        [400, 401, 403, 404, 422].includes(err.status) &&
+        !pendingTransfer
+      ) {
+        sessionStorage.removeItem(pendingTransferKey(transfer.senderWalletId));
+        setPendingTransfer(null);
+        setTransferError(err.message);
+      } else {
+        setTransferError(
+          "Transfer could not be confirmed. Retry the same request to avoid duplicate transfers.",
+        );
+      }
+    } finally {
+      setTransferLoading(false);
+    }
+  }
+
   // NEW: logout par storage saaf karo
   function handleLogout() {
-    if (depositLoading) return;
+    if (depositLoading || transferLoading) return;
 
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(EMAIL_KEY);
@@ -155,6 +351,12 @@ function App() {
     setDepositAmount("");
     setDepositError("");
     setDepositMessage("");
+
+    setReceiverWalletId("");
+    setTransferAmount("");
+    setTransferError("");
+    setTransferMessage("");
+    setPendingTransfer(null);
   }
 
   if (token) {
@@ -191,11 +393,18 @@ function App() {
                 placeholder="Enter amount"
                 value={depositAmount}
                 onChange={(e) => setDepositAmount(e.target.value)}
-                disabled={depositLoading}
+                disabled={
+                  depositLoading || transferLoading || pendingTransfer !== null
+                }
                 required
               />
 
-              <button type="submit" disabled={depositLoading}>
+              <button
+                type="submit"
+                disabled={
+                  depositLoading || transferLoading || pendingTransfer !== null
+                }
+              >
                 {depositLoading ? "Processing..." : "Add Money"}
               </button>
             </form>
@@ -205,10 +414,70 @@ function App() {
             {depositMessage && (
               <p style={{ color: "seagreen" }}>{depositMessage}</p>
             )}
+            <hr style={{ margin: "24px 0" }} />
+
+            <h3>Transfer Money</h3>
+
+            <form
+              onSubmit={handleTransfer}
+              style={{ display: "grid", gap: 12 }}
+            >
+              <label htmlFor="receiverWalletId">Receiver Wallet ID</label>
+
+              <input
+                id="receiverWalletId"
+                type="text"
+                inputMode="numeric"
+                placeholder="Enter receiver wallet ID"
+                value={receiverWalletId}
+                onChange={(e) => setReceiverWalletId(e.target.value)}
+                disabled={
+                  transferLoading || depositLoading || pendingTransfer !== null
+                }
+                required
+              />
+
+              <label htmlFor="transferAmount">Amount (₹)</label>
+
+              <input
+                id="transferAmount"
+                type="text"
+                inputMode="decimal"
+                placeholder="Enter transfer amount"
+                value={transferAmount}
+                onChange={(e) => setTransferAmount(e.target.value)}
+                disabled={
+                  transferLoading || depositLoading || pendingTransfer !== null
+                }
+                required
+              />
+
+              <button
+                type="submit"
+                disabled={transferLoading || depositLoading}
+              >
+                {transferLoading
+                  ? "Processing..."
+                  : pendingTransfer
+                    ? "Retry Transfer"
+                    : "Transfer Money"}
+              </button>
+            </form>
+
+            {transferError && (
+              <p style={{ color: "crimson" }}>{transferError}</p>
+            )}
+
+            {transferMessage && (
+              <p style={{ color: "seagreen" }}>{transferMessage}</p>
+            )}
           </div>
         )}
 
-        <button onClick={handleLogout} disabled={depositLoading}>
+        <button
+          onClick={handleLogout}
+          disabled={depositLoading || transferLoading}
+        >
           Log out
         </button>
       </div>

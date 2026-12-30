@@ -24,8 +24,12 @@ async function request<T>(
   method: string,
   body?: unknown,
   token?: string,
+  extraHeaders?: Record<string, string>,
 ): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extraHeaders,
+  }
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
   }
@@ -82,5 +86,20 @@ export function depositMoney(
     'POST',
     { walletId, amount },
     token,
+  )
+}
+export function transferMoney(
+  senderWalletId: number,
+  receiverWalletId: number,
+  amount: string,
+  token: string,
+  idempotencyKey: string,
+) {
+  return request<string>(
+    '/wallets/transfer',
+    'POST',
+    { senderWalletId, receiverWalletId, amount },
+    token,
+    { 'Idempotency-Key': idempotencyKey },
   )
 }
