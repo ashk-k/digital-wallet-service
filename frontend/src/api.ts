@@ -80,12 +80,13 @@ export function depositMoney(
   walletId: number,
   amount: string,
   token: string,
+  reason?: string
 ) {
   return request<string>(
     '/wallets/deposit',
     'POST',
-    { walletId, amount },
-    token,
+    { walletId, amount, reason },
+    token
   )
 }
 export function transferMoney(
@@ -94,13 +95,14 @@ export function transferMoney(
   amount: string,
   token: string,
   idempotencyKey: string,
+  reason?: string
 ) {
   return request<string>(
     '/wallets/transfer',
     'POST',
-    { senderWalletId, receiverWalletId, amount },
+    { senderWalletId, receiverWalletId, amount, reason },
     token,
-    { 'Idempotency-Key': idempotencyKey },
+    { 'Idempotency-Key': idempotencyKey }
   )
 }
 export interface TransactionHistoryResponse {
@@ -109,6 +111,9 @@ export interface TransactionHistoryResponse {
   entryType: string
   amount: number
   createdAt: string
+  reason: string | null
+  counterpartyWalletId: number | null
+  counterpartyName: string | null
 }
 
 export function getTransactionHistory(

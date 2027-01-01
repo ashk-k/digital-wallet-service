@@ -25,26 +25,36 @@ public class DepositService {
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
 
-    public DepositService (
-        WalletRepository walletRepository,
-        TransactionRepository transactionRepository,
-        LedgerEntryRepository ledgerEntryRepository) {
+    public DepositService(
+            WalletRepository walletRepository,
+            TransactionRepository transactionRepository,
+            LedgerEntryRepository ledgerEntryRepository) {
 
-      this.walletRepository = walletRepository;
-      this.transactionRepository = transactionRepository;
-      this.ledgerEntryRepository = ledgerEntryRepository;
+        this.walletRepository = walletRepository;
+        this.transactionRepository = transactionRepository;
+        this.ledgerEntryRepository = ledgerEntryRepository;
     }
 
     @Transactional
     public void deposit(Long walletId, BigDecimal amount, String email) {
+        deposit(walletId, amount, email, null);
+    }
 
-        
-        if(amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-          throw new IllegalArgumentException("Deposit should be more than 0");
+    @Transactional
+    public void deposit(Long walletId, BigDecimal amount, String email, String reason) {
+
+        reason = reason == null || reason.isBlank() ? null : reason.strip();
+
+        if (reason != null && reason.length() > 150) {
+            throw new IllegalArgumentException("Reason must not exceed 150 characters");
+        }
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Deposit should be more than 0");
         }
 
         Wallet wallet = walletRepository.findByIdForUpdate(walletId)
-              .orElseThrow(() -> new WalletNotFoundException("No Wallet Found"));
+                .orElseThrow(() -> new WalletNotFoundException("No Wallet Found"));
 
         if (!wallet.getUser().getEmail().equals(email)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your wallet");
@@ -53,6 +63,7 @@ public class DepositService {
         Transaction transaction = new Transaction();
         transaction.setType(TransactionType.DEPOSIT);
         transaction.setAmount(amount);
+        transaction.setReason(reason);
 
         transactionRepository.save(transaction);
 
@@ -63,9 +74,9 @@ public class DepositService {
         ledgerEntry.setAmount(amount);
 
         ledgerEntryRepository.save(ledgerEntry);
-        
+
         wallet.setBalance(wallet.getBalance().add(amount));
-                        
-        walletRepository.save(wallet); 
+
+        walletRepository.save(wallet);
     }
 }

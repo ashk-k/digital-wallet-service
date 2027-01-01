@@ -22,9 +22,12 @@ public class DepositController {
 
     @PostMapping("/wallets/deposit")
     public ResponseEntity<String> deposit(@Valid @RequestBody DepositRequest request,
-                                      Authentication authentication) {
-        depositService.deposit(request.getWalletId(), request.getAmount(),
-                               authentication.getName());
-    return ResponseEntity.ok("Deposit successful");
+            Authentication authentication) {
+        depositService.deposit(
+                request.getWalletId(),
+                request.getAmount(),
+                authentication.getName(),
+                request.getReason());
+        return ResponseEntity.ok("Deposit successful");
     }
 }

@@ -3,6 +3,7 @@ package com.ashkaan.digital_wallet_service.services;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -38,7 +39,20 @@ public class TransferService {
 
     @Transactional
     public void transfer(Long senderWalletId, Long receiverWalletId, BigDecimal amount,
-                         String email, String idempotencyKey) {
+            String email, String idempotencyKey) {
+
+        transfer(senderWalletId, receiverWalletId, amount, email, idempotencyKey, null);
+    }
+
+    @Transactional
+    public void transfer(Long senderWalletId, Long receiverWalletId, BigDecimal amount,
+            String email, String idempotencyKey, String reason) {
+
+        reason = reason == null || reason.isBlank() ? null : reason.strip();
+
+        if (reason != null && reason.length() > 150) {
+            throw new IllegalArgumentException("Reason must not exceed 150 characters");
+        }
 
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 255) {
             throw new IllegalArgumentException("Idempotency-Key must be 1 to 255 characters");
@@ -71,7 +85,9 @@ public class TransferService {
         if (existing.isPresent()) {
             List<LedgerEntry> entries = ledgerEntryRepository.findByTransactionId(existing.get().getId());
 
-            boolean sameRequest = existing.get().getAmount().compareTo(amount) == 0
+            boolean sameRequest = existing.get().getType() == TransactionType.TRANSFER
+                    && existing.get().getAmount().compareTo(amount) == 0
+                    && Objects.equals(existing.get().getReason(), reason)
                     && entries.stream().anyMatch(e -> e.getEntryType() == LedgerEntryType.DEBIT
                             && e.getWallet().getId().equals(senderWalletId))
                     && entries.stream().anyMatch(e -> e.getEntryType() == LedgerEntryType.CREDIT
@@ -92,6 +108,7 @@ public class TransferService {
         transaction.setType(TransactionType.TRANSFER);
         transaction.setAmount(amount);
         transaction.setIdempotencyKey(idempotencyKey);
+        transaction.setReason(reason);
         transactionRepository.save(transaction);
 
         LedgerEntry debitEntry = new LedgerEntry();

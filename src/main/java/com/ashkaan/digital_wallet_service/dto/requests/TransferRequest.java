@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 public class TransferRequest {
 
@@ -19,6 +20,9 @@ public class TransferRequest {
     @Digits(integer = 17, fraction = 2, message = "amount allows max 2 decimal places")
     private BigDecimal amount;
 
+    @Size(max = 150, message = "Reason must not exceed 150 characters")
+    private String reason;
+
     public Long getSenderWalletId() {
         return senderWalletId;
     }
@@ -27,12 +31,12 @@ public class TransferRequest {
         this.senderWalletId = senderWalletId;
     }
 
-    public Long getReceiverWalletId(){
+    public Long getReceiverWalletId() {
         return receiverWalletId;
     }
 
-    public void setReceiverWalletId(Long  receiverWalletId) {
-        this.receiverWalletId =  receiverWalletId;
+    public void setReceiverWalletId(Long receiverWalletId) {
+        this.receiverWalletId = receiverWalletId;
     }
 
     public BigDecimal getAmount() {
@@ -41,5 +45,13 @@ public class TransferRequest {
 
     public void setAmount(BigDecimal amount) {
         this.amount = amount;
+    }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public void setReason(String reason) {
+        this.reason = reason;
     }
 }

@@ -18,12 +18,29 @@ type PendingTransfer = {
   receiverWalletId: number;
   amount: string;
   idempotencyKey: string;
+  reason?: string;
 };
 
 // NEW: storage keys
 const TOKEN_KEY = "wallet_token";
 const EMAIL_KEY = "wallet_email";
 const PENDING_TRANSFER_KEY = "wallet_pending_transfer";
+
+type View = "home" | "add" | "send" | "history" | "settings";
+const VIEWS: [View, string, string][] = [
+  ["home", "⌂", "Home"],
+  ["add", "+", "Add"],
+  ["send", "↗", "Send"],
+  ["history", "≡", "History"],
+  ["settings", "⚙", "Settings"],
+];
+function readTheme() {
+  try {
+    return localStorage.getItem("wallet_theme") ?? "system";
+  } catch {
+    return "system";
+  }
+}
 
 function App() {
   const [mode, setMode] = useState<Mode>("login");
@@ -62,6 +79,7 @@ function App() {
 
   //DEPOSIT STATES
   const [depositAmount, setDepositAmount] = useState("");
+  const [depositReason, setDepositReason] = useState("");
   const [depositLoading, setDepositLoading] = useState(false);
   const [depositError, setDepositError] = useState("");
   const [depositMessage, setDepositMessage] = useState("");
@@ -69,6 +87,7 @@ function App() {
   // TRANSFER STATES
   const [receiverWalletId, setReceiverWalletId] = useState("");
   const [transferAmount, setTransferAmount] = useState("");
+  const [transferReason, setTransferReason] = useState("");
   const [transferLoading, setTransferLoading] = useState(false);
   const [transferError, setTransferError] = useState("");
   const [transferMessage, setTransferMessage] = useState("");
@@ -110,11 +129,15 @@ function App() {
                 Number(pending.amount) > 0 &&
                 typeof pending.idempotencyKey === "string" &&
                 pending.idempotencyKey.trim().length > 0 &&
-                pending.idempotencyKey.length <= 255
+                pending.idempotencyKey.length <= 255 &&
+                (pending.reason === undefined ||
+                  (typeof pending.reason === "string" &&
+                    pending.reason.length <= 150))
               ) {
                 setPendingTransfer(pending);
                 setReceiverWalletId(String(pending.receiverWalletId));
                 setTransferAmount(pending.amount);
+                setTransferReason(pending.reason ?? "");
 
                 setTransferError(
                   "An unconfirmed transfer was recovered. Retry the same request.",
@@ -242,11 +265,17 @@ function App() {
     setDepositLoading(true);
 
     try {
-      const result = await depositMoney(wallet.walletId, amount, token);
+      const result = await depositMoney(
+        wallet.walletId,
+        amount,
+        token,
+        depositReason.trim() || undefined,
+      );
 
       setDepositMessage(result);
       setHistoryVersion((previous) => previous + 1);
       setDepositAmount("");
+      setDepositReason("");
 
       try {
         const updatedWallet = await getMyWallet(token);
@@ -277,6 +306,7 @@ function App() {
 
     const receiver = Number(receiverWalletId.trim());
     const amount = transferAmount.trim();
+    const reason = transferReason.trim() || undefined;
 
     if (
       !/^\d+$/.test(receiverWalletId.trim()) ||
@@ -303,7 +333,8 @@ function App() {
       pendingTransfer &&
       (pendingTransfer.senderWalletId !== wallet.walletId ||
         pendingTransfer.receiverWalletId !== receiver ||
-        pendingTransfer.amount !== amount)
+        pendingTransfer.amount !== amount ||
+        pendingTransfer.reason !== reason)
     ) {
       setTransferError(
         "Resolve the previous transfer before starting a new one.",
@@ -330,6 +361,7 @@ function App() {
       receiverWalletId: receiver,
       amount,
       idempotencyKey: crypto.randomUUID(),
+      reason,
     };
 
     try {
@@ -352,6 +384,7 @@ function App() {
         transfer.amount,
         token,
         transfer.idempotencyKey,
+        transfer.reason,
       );
 
       setTransferMessage(result);
@@ -360,6 +393,7 @@ function App() {
       setPendingTransfer(null);
       setReceiverWalletId("");
       setTransferAmount("");
+      setTransferReason("");
 
       try {
         const updatedWallet = await getMyWallet(token);
@@ -406,261 +440,425 @@ function App() {
     setHistoryVersion(0);
 
     setDepositAmount("");
+    setDepositReason("");
     setDepositError("");
     setDepositMessage("");
 
     setReceiverWalletId("");
     setTransferAmount("");
+    setTransferReason("");
     setTransferError("");
     setTransferMessage("");
     setPendingTransfer(null);
   }
 
-  if (token) {
+  const [view, setView] = useState<View>("home");
+  const [theme, setTheme] = useState(readTheme);
+  const [hidden, setHidden] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("ALL");
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("wallet_theme", theme);
+    } catch {
+      /* preference only */
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  const busy = depositLoading || transferLoading;
+  const offline = !online && (
+    <p className="note bad" role="status">
+      You are offline. Payments need a connection.
+    </p>
+  );
+
+  if (!token) {
     return (
-      <div style={{ maxWidth: 400, margin: "80px auto", padding: 20 }}>
-        <h1>Digital Wallet Dashboard</h1>
-
-        <p>Logged in as {email}.</p>
-
-        <h2>My Wallet</h2>
-
-        {walletLoading && <p>Loading wallet...</p>}
-
-        {walletError && <p style={{ color: "crimson" }}>{walletError}</p>}
-
-        {wallet && (
-          <div>
-            <p>
-              <strong>Wallet ID:</strong> {wallet.walletId}
+      <main className="auth">
+        <h1>Digital Wallet</h1>
+        <p className="muted">A simulated wallet. No real money moves.</p>
+        {offline}
+        <form onSubmit={handleSubmit} className="panel">
+          <h2>{mode === "login" ? "Log in" : "Create account"}</h2>
+          {mode === "register" && (
+            <label>
+              Name
+              <input
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </label>
+          )}
+          <label>
+            Email
+            <input
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+          <button className="primary" disabled={loading || !online}>
+            {loading
+              ? "Please wait..."
+              : mode === "login"
+                ? "Log in"
+                : "Register"}
+          </button>
+          {error && (
+            <p className="note bad" role="alert">
+              {error}
             </p>
-
-            <p>
-              <strong>Balance:</strong> ₹{wallet.balance.toFixed(2)}
+          )}
+          {message && (
+            <p className="note good" role="status">
+              {message}
             </p>
-            <h3>Add Money</h3>
-
-            <form onSubmit={handleDeposit} style={{ display: "grid", gap: 12 }}>
-              <label htmlFor="depositAmount">Amount (₹)</label>
-
-              <input
-                id="depositAmount"
-                type="text"
-                inputMode="decimal"
-                placeholder="Enter amount"
-                value={depositAmount}
-                onChange={(e) => setDepositAmount(e.target.value)}
-                disabled={
-                  depositLoading || transferLoading || pendingTransfer !== null
-                }
-                required
-              />
-
-              <button
-                type="submit"
-                disabled={
-                  depositLoading || transferLoading || pendingTransfer !== null
-                }
-              >
-                {depositLoading ? "Processing..." : "Add Money"}
-              </button>
-            </form>
-
-            {depositError && <p style={{ color: "crimson" }}>{depositError}</p>}
-
-            {depositMessage && (
-              <p style={{ color: "seagreen" }}>{depositMessage}</p>
-            )}
-            <hr style={{ margin: "24px 0" }} />
-
-            <h3>Transfer Money</h3>
-
-            <form
-              onSubmit={handleTransfer}
-              style={{ display: "grid", gap: 12 }}
-            >
-              <label htmlFor="receiverWalletId">Receiver Wallet ID</label>
-
-              <input
-                id="receiverWalletId"
-                type="text"
-                inputMode="numeric"
-                placeholder="Enter receiver wallet ID"
-                value={receiverWalletId}
-                onChange={(e) => setReceiverWalletId(e.target.value)}
-                disabled={
-                  transferLoading || depositLoading || pendingTransfer !== null
-                }
-                required
-              />
-
-              <label htmlFor="transferAmount">Amount (₹)</label>
-
-              <input
-                id="transferAmount"
-                type="text"
-                inputMode="decimal"
-                placeholder="Enter transfer amount"
-                value={transferAmount}
-                onChange={(e) => setTransferAmount(e.target.value)}
-                disabled={
-                  transferLoading || depositLoading || pendingTransfer !== null
-                }
-                required
-              />
-
-              <button
-                type="submit"
-                disabled={transferLoading || depositLoading}
-              >
-                {transferLoading
-                  ? "Processing..."
-                  : pendingTransfer
-                    ? "Retry Transfer"
-                    : "Transfer Money"}
-              </button>
-            </form>
-
-            {transferError && (
-              <p style={{ color: "crimson" }}>{transferError}</p>
-            )}
-
-            {transferMessage && (
-              <p style={{ color: "seagreen" }}>{transferMessage}</p>
-            )}
-            <hr style={{ margin: "24px 0" }} />
-
-            <h3>Transaction History</h3>
-
-            <button
-              type="button"
-              disabled={historyLoading}
-              onClick={() => setHistoryVersion((previous) => previous + 1)}
-            >
-              Refresh History
-            </button>
-
-            {historyLoading && <p>Loading transactions...</p>}
-
-            {historyError && <p style={{ color: "crimson" }}>{historyError}</p>}
-
-            {!historyLoading && !historyError && transactions.length === 0 && (
-              <p>No transactions yet.</p>
-            )}
-
-            {!historyError &&
-              transactions.map((transaction) => (
-                <div
-                  key={`${transaction.transactionId}-${transaction.entryType}`}
-                  style={{
-                    border: "1px solid #555",
-                    borderRadius: 8,
-                    padding: 12,
-                    marginTop: 12,
-                    textAlign: "left",
-                  }}
-                >
-                  <p>
-                    <strong>{transaction.transactionType}</strong>
-                  </p>
-
-                  <p
-                    style={{
-                      color:
-                        transaction.entryType === "CREDIT"
-                          ? "seagreen"
-                          : transaction.entryType === "DEBIT"
-                            ? "crimson"
-                            : "inherit",
-                    }}
-                  >
-                    <strong>
-                      {transaction.entryType === "CREDIT"
-                        ? "+"
-                        : transaction.entryType === "DEBIT"
-                          ? "-"
-                          : ""}
-                      ₹{transaction.amount.toFixed(2)}
-                    </strong>
-                  </p>
-
-                  <p>{transaction.entryType}</p>
-
-                  <small>Transaction ID: {transaction.transactionId}</small>
-
-                  <p>
-                    <small>{transaction.createdAt.replace("T", " ")}</small>
-                  </p>
-                </div>
-              ))}
-          </div>
-        )}
-
-        <button
-          onClick={handleLogout}
-          disabled={depositLoading || transferLoading}
-        >
-          Log out
-        </button>
-      </div>
+          )}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setMode(mode === "login" ? "register" : "login");
+              setError("");
+              setMessage("");
+            }}
+          >
+            {mode === "login"
+              ? "New here? Create account"
+              : "Have an account? Log in"}
+          </button>
+        </form>
+      </main>
     );
   }
 
+  const q = query.trim().toLowerCase();
+  const shown = transactions.filter(
+    (t) =>
+      (filter === "ALL" || t.entryType === filter) &&
+      `${t.transactionId} ${t.transactionType} ${t.entryType} ${t.amount.toFixed(2)} ${t.createdAt.replace("T", " ")} ${t.counterpartyName ?? ""} ${t.counterpartyWalletId ?? ""} ${t.reason ?? ""}`
+        .toLowerCase()
+        .includes(q),
+  );
+
+  const history = (items: TransactionHistoryResponse[]) => (
+    <>
+      {historyLoading && (
+        <div className="skeleton" aria-label="Loading transactions" />
+      )}
+      {historyError && (
+        <p className="note bad" role="alert">
+          {historyError}
+        </p>
+      )}
+      {!historyLoading && !historyError && items.length === 0 && (
+        <p className="muted">
+          {transactions.length
+            ? "No matching transactions."
+            : "No transactions yet. Add money to get started."}
+        </p>
+      )}
+      {!historyError &&
+        items.map((t) => {
+          const sign =
+            t.entryType === "CREDIT" ? "+" : t.entryType === "DEBIT" ? "-" : "";
+          return (
+            <details key={`${t.transactionId}-${t.entryType}`}>
+              <summary>
+                <span>
+                  {t.transactionType === "DEPOSIT"
+                    ? "Money added"
+                    : t.entryType === "CREDIT"
+                      ? `Received from ${t.counterpartyName ?? "Unknown wallet"}`
+                      : `Sent to ${t.counterpartyName ?? "Unknown wallet"}`}
+                </span>
+                <strong className={t.entryType.toLowerCase()}>
+                  {sign}
+                  {hidden ? "₹••••" : `₹${t.amount.toFixed(2)}`}
+                </strong>
+              </summary>
+              <p className="muted">
+                Transaction ID: {t.transactionId}
+                <br />
+                {t.counterpartyWalletId !== null && (
+                  <>
+                    Counterparty wallet: #{t.counterpartyWalletId}
+                    <br />
+                  </>
+                )}
+                Reason: {t.reason || "Not provided"}
+                <br />
+                {t.createdAt.replace("T", " ")}
+              </p>
+            </details>
+          );
+        })}
+    </>
+  );
+
   return (
-    <div style={{ maxWidth: 360, margin: "80px auto", padding: 16 }}>
-      <h1>Digital Wallet</h1>
-      <h2>{mode === "login" ? "Log in" : "Create account"}</h2>
-
-      <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
-        {mode === "register" && (
-          <input
-            placeholder="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+    <div className="shell">
+      <nav aria-label="Main">
+        {VIEWS.map(([id, icon, label]) => (
+          <button
+            key={id}
+            aria-current={view === id ? "page" : undefined}
+            onClick={() => setView(id)}
+          >
+            <span aria-hidden="true">{icon}</span>
+            {label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {offline}
+        {walletError && (
+          <p className="note bad" role="alert">
+            {walletError}
+          </p>
         )}
-        <input
-          type="email"
-          placeholder="Email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          autoComplete={mode === "login" ? "current-password" : "new-password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        <button type="submit" disabled={loading}>
-          {loading
-            ? "Please wait..."
-            : mode === "login"
-              ? "Log in"
-              : "Register"}
-        </button>
-      </form>
+        {transferError && (
+          <p className="note bad" role="alert">
+            {transferError}
+          </p>
+        )}
+        {depositError && (
+          <p className="note bad" role="alert">
+            {depositError}
+          </p>
+        )}
+        {transferMessage && (
+          <p className="note good" role="status">
+            ✓ {transferMessage}
+          </p>
+        )}
+        {depositMessage && (
+          <p className="note good" role="status">
+            ✓ {depositMessage}
+          </p>
+        )}
+        {pendingTransfer && view !== "send" && (
+          <button className="note pending" onClick={() => setView("send")}>
+            {transferLoading
+              ? "Transfer processing."
+              : "Transfer not confirmed."}{" "}
+            ₹{pendingTransfer.amount} to wallet{" "}
+            {pendingTransfer.receiverWalletId}. View
+          </button>
+        )}
+        {walletLoading && (
+          <div className="skeleton tall" aria-label="Loading wallet" />
+        )}
 
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {message && <p style={{ color: "seagreen" }}>{message}</p>}
+        <section key={view} className="screen">
+          {view === "home" && wallet && (
+            <>
+              <div className="balance">
+                <p>Wallet {wallet.walletId}</p>
+                <strong key={wallet.balance}>
+                  {hidden ? "₹ ••••••" : `₹${wallet.balance.toFixed(2)}`}
+                </strong>
+                <button
+                  onClick={() => setHidden(!hidden)}
+                  aria-pressed={hidden}
+                >
+                  {hidden ? "Show balance" : "Hide balance"}
+                </button>
+              </div>
+              <div className="quick">
+                <button className="primary" onClick={() => setView("add")}>
+                  Add money
+                </button>
+                <button className="secondary" onClick={() => setView("send")}>
+                  Send money
+                </button>
+              </div>
+              <h2>Recent activity</h2>
+              {history(transactions.slice(0, 3))}
+            </>
+          )}
 
-      <p>
-        {mode === "login" ? "New here? " : "Already have an account? "}
-        <button
-          type="button"
-          onClick={() => {
-            setMode(mode === "login" ? "register" : "login");
-            setError("");
-            setMessage("");
-          }}
-        >
-          {mode === "login" ? "Create account" : "Log in"}
-        </button>
-      </p>
+          {view === "add" && wallet && (
+            <form onSubmit={handleDeposit} className="panel">
+              <h2>Add money</h2>
+              <label>
+                Amount (₹)
+                <input
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={depositAmount}
+                  onChange={(e) => setDepositAmount(e.target.value)}
+                  disabled={busy || pendingTransfer !== null}
+                  required
+                />
+              </label>
+              <label>
+                Reason (optional)
+                <textarea
+                  placeholder="What are you adding money for?"
+                  value={depositReason}
+                  onChange={(e) => setDepositReason(e.target.value)}
+                  maxLength={150}
+                  rows={3}
+                  disabled={busy || pendingTransfer !== null}
+                />
+                <small className="muted">
+                  {depositReason.length}/150 characters
+                </small>
+              </label>
+              <button
+                className="primary"
+                disabled={!online || busy || pendingTransfer !== null}
+              >
+                {depositLoading ? "Processing..." : "Add money"}
+              </button>
+              {pendingTransfer && (
+                <p className="muted">Resolve the unconfirmed transfer first.</p>
+              )}
+            </form>
+          )}
+
+          {view === "send" && wallet && (
+            <form onSubmit={handleTransfer} className="panel">
+              <h2>Send money</h2>
+              <label>
+                Receiver wallet ID
+                <input
+                  inputMode="numeric"
+                  value={receiverWalletId}
+                  onChange={(e) => setReceiverWalletId(e.target.value)}
+                  disabled={busy || pendingTransfer !== null}
+                  required
+                />
+              </label>
+              <label>
+                Amount (₹)
+                <input
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={transferAmount}
+                  onChange={(e) => setTransferAmount(e.target.value)}
+                  disabled={busy || pendingTransfer !== null}
+                  required
+                />
+              </label>
+              <label>
+                Reason (optional)
+                <textarea
+                  placeholder="What is this transfer for?"
+                  value={transferReason}
+                  onChange={(e) => setTransferReason(e.target.value)}
+                  maxLength={150}
+                  rows={3}
+                  disabled={busy || pendingTransfer !== null}
+                />
+                <small className="muted">
+                  {transferReason.length}/150 characters
+                </small>
+              </label>
+              <button className="primary" disabled={!online || busy}>
+                {transferLoading
+                  ? "Processing..."
+                  : pendingTransfer
+                    ? "Retry transfer"
+                    : "Send money"}
+              </button>
+            </form>
+          )}
+
+          {view === "history" && wallet && (
+            <>
+              <h2>History</h2>
+              <input
+                aria-label="Search transactions"
+                type="search"
+                placeholder="Search name, reason, amount or ID"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <div className="quick">
+                <select
+                  aria-label="Filter by entry"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="ALL">All entries</option>
+                  <option value="CREDIT">Money in</option>
+                  <option value="DEBIT">Money out</option>
+                </select>
+                <button
+                  className="secondary"
+                  disabled={historyLoading || !online}
+                  onClick={() => setHistoryVersion((v) => v + 1)}
+                >
+                  Refresh
+                </button>
+              </div>
+              {history(shown)}
+            </>
+          )}
+
+          {view === "settings" && (
+            <div className="panel">
+              <h2>Settings</h2>
+              <p className="muted">Logged in as {email}</p>
+              <label>
+                Appearance
+                <select
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value)}
+                >
+                  <option value="system">System default</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </label>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  handleLogout();
+                  setView("home");
+                  setQuery("");
+                  setFilter("ALL");
+                  setHidden(false);
+                }}
+              >
+                Log out
+              </button>
+            </div>
+          )}
+        </section>
+      </main>
     </div>
   );
 }

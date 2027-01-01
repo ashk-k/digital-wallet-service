@@ -16,7 +16,7 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/wallets")
 public class TransferController {
-    
+
     private final TransferService transferService;
 
     public TransferController(TransferService transferService) {
@@ -34,10 +34,11 @@ public class TransferController {
                 request.getReceiverWalletId(),
                 request.getAmount(),
                 authentication.getName(),
-                idempotencyKey
+                idempotencyKey,
+                request.getReason()
         );
 
         return ResponseEntity.ok("Transfer Successful");
-        
+
     }
 }

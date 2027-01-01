@@ -33,6 +33,9 @@ public class Transaction {
     @Column(name = "idempotency_key", unique = true)
     private String idempotencyKey;
 
+    @Column(name = "reason", length = 150)
+    private String reason;
+
     public Long getId() {
         return id;
     }
@@ -67,5 +70,13 @@ public class Transaction {
 
     public void setIdempotencyKey(String idempotencyKey) {
         this.idempotencyKey = idempotencyKey;
+    }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public void setReason(String reason) {
+        this.reason = reason;
     }
 }
