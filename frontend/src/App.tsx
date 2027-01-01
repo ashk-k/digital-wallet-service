@@ -1,5 +1,35 @@
-import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useState, useRef } from "react";
+import type { FormEvent, PointerEvent, ReactNode } from "react";
+import {
+  Wallet,
+  House,
+  Plus,
+  ArrowUpRight,
+  ArrowDownLeft,
+  History,
+  Settings,
+  ChevronRight,
+  Search,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Sun,
+  Moon,
+  Monitor,
+  LogOut,
+  ShieldCheck,
+  CheckCircle,
+  AlertCircle,
+  X,
+  ArrowLeft,
+  Mail,
+  Lock,
+  User,
+  ChevronDown,
+  CreditCard,
+  Check,
+  WifiOff,
+} from "lucide-react";
 import {
   ApiError,
   depositMoney,
@@ -27,22 +57,181 @@ const EMAIL_KEY = "wallet_email";
 const PENDING_TRANSFER_KEY = "wallet_pending_transfer";
 
 type View = "home" | "add" | "send" | "history" | "settings";
-const VIEWS: [View, string, string][] = [
-  ["home", "⌂", "Home"],
-  ["add", "+", "Add"],
-  ["send", "↗", "Send"],
-  ["history", "≡", "History"],
-  ["settings", "⚙", "Settings"],
-];
-function readTheme() {
+type Theme = "system" | "light" | "dark";
+const VIEWS = [
+  { id: "home", Icon: House, label: "Overview", mobile: "Home" },
+  { id: "add", Icon: Plus, label: "Add money", mobile: "Add" },
+  { id: "send", Icon: ArrowUpRight, label: "Send money", mobile: "Send" },
+  { id: "history", Icon: History, label: "Activity", mobile: "Activity" },
+  { id: "settings", Icon: Settings, label: "Settings", mobile: "Settings" },
+] as const;
+const titles: Record<View, string> = {
+  home: "Overview",
+  add: "Add money",
+  send: "Send money",
+  history: "Transaction history",
+  settings: "Settings",
+};
+const money = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const formatMoney = (amount: number) => money.format(amount);
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.replace("T", " ");
+  return (
+    date.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }) +
+    " · " +
+    date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
+  );
+}
+function readTheme(): Theme {
   try {
-    return localStorage.getItem("wallet_theme") ?? "system";
+    const value = localStorage.getItem("wallet_theme");
+    return value === "light" || value === "dark" ? value : "system";
   } catch {
     return "system";
   }
 }
+function readMotion() {
+  try {
+    return localStorage.getItem("wallet_motion") !== "off";
+  } catch {
+    return true;
+  }
+}
+function tilt(e: PointerEvent<HTMLDivElement>) {
+  if (e.pointerType !== "mouse") return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width - 0.5;
+  const y = (e.clientY - rect.top) / rect.height - 0.5;
+  e.currentTarget.style.setProperty("--rx", `${-y * 7}deg`);
+  e.currentTarget.style.setProperty("--ry", `${x * 9}deg`);
+  e.currentTarget.style.setProperty("--shine-x", `${(x + 0.5) * 100}%`);
+  e.currentTarget.style.setProperty("--shine-y", `${(y + 0.5) * 100}%`);
+}
+function resetTilt(e: PointerEvent<HTMLDivElement>) {
+  e.currentTarget.style.setProperty("--rx", "0deg");
+  e.currentTarget.style.setProperty("--ry", "0deg");
+  e.currentTarget.style.setProperty("--shine-x", "30%");
+  e.currentTarget.style.setProperty("--shine-y", "20%");
+}
+function Brand() {
+  return (
+    <div className="brand">
+      <span className="brand-mark">
+        <Wallet size={23} strokeWidth={2.1} />
+      </span>
+      <span>
+        digital<span className="brand-accent">wallet</span>
+        <small>PERSONAL WALLET</small>
+      </span>
+    </div>
+  );
+}
+function Notice({
+  children,
+  kind = "bad",
+  dismiss,
+}: {
+  children: ReactNode;
+  kind?: "bad" | "good" | "info";
+  dismiss?: () => void;
+}) {
+  const Icon =
+    kind === "good" ? CheckCircle : kind === "info" ? ShieldCheck : AlertCircle;
+  return (
+    <div
+      className={`notice ${kind}`}
+      role={kind === "bad" ? "alert" : "status"}
+    >
+      <Icon size={19} />
+      <span>{children}</span>
+      {dismiss && (
+        <button
+          className="icon-btn dismiss"
+          type="button"
+          aria-label="Dismiss message"
+          onClick={dismiss}
+        >
+          <X size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
+function ThemeChoices({
+  theme,
+  setTheme,
+}: {
+  theme: Theme;
+  setTheme: (value: Theme) => void;
+}) {
+  const options = [
+    { value: "system", label: "System", Icon: Monitor },
+    { value: "light", label: "Light", Icon: Sun },
+    { value: "dark", label: "Dark", Icon: Moon },
+  ] as const;
+  return (
+    <div className="theme-choices" aria-label="Appearance">
+      {options.map(({ value, label, Icon }) => (
+        <button
+          type="button"
+          key={value}
+          className={`theme-choice ${theme === value ? "selected" : ""}`}
+          aria-pressed={theme === value}
+          onClick={() => setTheme(value)}
+        >
+          <Icon size={20} />
+          <span>{label}</span>
+          {theme === value && <Check className="selected-check" size={14} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+function AmountPresets({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="presets" aria-label="Quick amounts">
+      {["100", "250", "500", "1000"].map((amount) => (
+        <button
+          key={amount}
+          type="button"
+          className={`chip ${value === amount ? "selected" : ""}`}
+          aria-pressed={value === amount}
+          disabled={disabled}
+          onClick={() => onChange(amount)}
+        >
+          ₹{Number(amount).toLocaleString("en-IN")}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function App() {
+  const operationLock = useRef(false);
+  const authLock = useRef(false);
+  const [walletVersion, setWalletVersion] = useState(0);
+  const [review, setReview] = useState(false);
+  const reviewDialog = useRef<HTMLDialogElement>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [motionEnabled, setMotionEnabled] = useState(readMotion);
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
   function pendingTransferKey(walletId: number) {
@@ -170,7 +359,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, walletVersion]);
 
   // FETCH TRANSACTION HISTORY
   useEffect(() => {
@@ -212,6 +401,8 @@ function App() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (authLock.current || !navigator.onLine) return;
+    authLock.current = true;
     setError("");
     setMessage("");
     setLoading(true);
@@ -235,6 +426,7 @@ function App() {
         err instanceof ApiError ? err.message : "Could not reach the server",
       );
     } finally {
+      authLock.current = false;
       setLoading(false);
     }
   }
@@ -242,6 +434,8 @@ function App() {
     event.preventDefault();
 
     if (
+      !navigator.onLine ||
+      operationLock.current ||
       !token ||
       !wallet ||
       depositLoading ||
@@ -262,6 +456,7 @@ function App() {
       return;
     }
 
+    operationLock.current = true;
     setDepositLoading(true);
 
     try {
@@ -291,15 +486,27 @@ function App() {
           : "Could not confirm deposit. Check your balance before retrying.",
       );
     } finally {
+      operationLock.current = false;
       setDepositLoading(false);
     }
   }
 
   // NEW: Transfer handler yahan add karna hai
-  async function handleTransfer(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleTransfer(
+    event?: FormEvent<HTMLFormElement>,
+    confirmed = false,
+  ) {
+    event?.preventDefault();
 
-    if (!token || !wallet || transferLoading || depositLoading) return;
+    if (
+      !navigator.onLine ||
+      operationLock.current ||
+      !token ||
+      !wallet ||
+      transferLoading ||
+      depositLoading
+    )
+      return;
 
     setTransferError("");
     setTransferMessage("");
@@ -356,6 +563,15 @@ function App() {
       );
       return;
     }
+    if (!pendingTransfer && !confirmed) {
+      setReview(true);
+      return;
+    }
+    setReview(false);
+    if (!pendingTransfer && typeof crypto.randomUUID !== "function") {
+      setTransferError("Use localhost or HTTPS to send money securely.");
+      return;
+    }
     const transfer = pendingTransfer ?? {
       senderWalletId: wallet.walletId,
       receiverWalletId: receiver,
@@ -374,6 +590,7 @@ function App() {
       return;
     }
 
+    operationLock.current = true;
     setPendingTransfer(transfer);
     setTransferLoading(true);
 
@@ -417,19 +634,26 @@ function App() {
         );
       }
     } finally {
+      operationLock.current = false;
       setTransferLoading(false);
     }
   }
 
   // NEW: logout par storage saaf karo
   function handleLogout() {
-    if (depositLoading || transferLoading) return;
+    if (operationLock.current || depositLoading || transferLoading) return;
 
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(EMAIL_KEY);
 
+    setReview(false);
     setToken(null);
     setEmail("");
+    setPassword("");
+    setShowPassword(false);
+    setMode("login");
+    setError("");
+    setMessage("");
 
     setWallet(null);
     setWalletError("");
@@ -453,7 +677,7 @@ function App() {
   }
 
   const [view, setView] = useState<View>("home");
-  const [theme, setTheme] = useState(readTheme);
+  const [theme, setTheme] = useState<Theme>(readTheme);
   const [hidden, setHidden] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const [query, setQuery] = useState("");
@@ -478,89 +702,42 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    document.documentElement.dataset.motion = motionEnabled ? "on" : "off";
+    try {
+      localStorage.setItem("wallet_motion", motionEnabled ? "on" : "off");
+    } catch {
+      /* preference only */
+    }
+  }, [motionEnabled]);
+
+  useEffect(() => {
+    const dialog = reviewDialog.current;
+    if (!dialog) return;
+    if (review && !dialog.open) dialog.showModal();
+    if (!review && dialog.open) dialog.close();
+  }, [review]);
+
   const busy = depositLoading || transferLoading;
+  const blocked = busy || pendingTransfer !== null || !online || walletLoading;
+  const initial = email.trim().charAt(0).toUpperCase() || "W";
   const offline = !online && (
-    <p className="note bad" role="status">
-      You are offline. Payments need a connection.
-    </p>
+    <Notice kind="info">
+      <WifiOff size={15} className="inline-icon" /> You're offline. Connect to
+      use your wallet.
+    </Notice>
   );
-
-  if (!token) {
-    return (
-      <main className="auth">
-        <h1>Digital Wallet</h1>
-        <p className="muted">A simulated wallet. No real money moves.</p>
-        {offline}
-        <form onSubmit={handleSubmit} className="panel">
-          <h2>{mode === "login" ? "Log in" : "Create account"}</h2>
-          {mode === "register" && (
-            <label>
-              Name
-              <input
-                autoComplete="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </label>
-          )}
-          <label>
-            Email
-            <input
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              autoComplete={
-                mode === "login" ? "current-password" : "new-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </label>
-          <button className="primary" disabled={loading || !online}>
-            {loading
-              ? "Please wait..."
-              : mode === "login"
-                ? "Log in"
-                : "Register"}
-          </button>
-          {error && (
-            <p className="note bad" role="alert">
-              {error}
-            </p>
-          )}
-          {message && (
-            <p className="note good" role="status">
-              {message}
-            </p>
-          )}
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              setMode(mode === "login" ? "register" : "login");
-              setError("");
-              setMessage("");
-            }}
-          >
-            {mode === "login"
-              ? "New here? Create account"
-              : "Have an account? Log in"}
-          </button>
-        </form>
-      </main>
-    );
-  }
-
+  const navigate = (next: View) => {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const logOut = () => {
+    handleLogout();
+    setView("home");
+    setQuery("");
+    setFilter("ALL");
+    setHidden(false);
+  };
   const q = query.trim().toLowerCase();
   const shown = transactions.filter(
     (t) =>
@@ -569,296 +746,976 @@ function App() {
         .toLowerCase()
         .includes(q),
   );
-
   const history = (items: TransactionHistoryResponse[]) => (
-    <>
+    <div className="activity-list" aria-busy={historyLoading}>
       {historyLoading && (
         <div className="skeleton" aria-label="Loading transactions" />
       )}
       {historyError && (
-        <p className="note bad" role="alert">
-          {historyError}
-        </p>
+        <Notice>
+          {historyError}{" "}
+          <button
+            type="button"
+            className="inline-link"
+            disabled={!online || historyLoading}
+            onClick={() => setHistoryVersion((v) => v + 1)}
+          >
+            Retry
+          </button>
+        </Notice>
       )}
       {!historyLoading && !historyError && items.length === 0 && (
-        <p className="muted">
-          {transactions.length
-            ? "No matching transactions."
-            : "No transactions yet. Add money to get started."}
-        </p>
+        <div className="empty-state">
+          <span className="empty-icon">
+            <History size={26} />
+          </span>
+          <strong>
+            {transactions.length
+              ? "No matching transactions"
+              : "No transactions yet"}
+          </strong>
+          <p>
+            {transactions.length
+              ? "Try another search or filter."
+              : "Your wallet activity will appear here."}
+          </p>
+          {!transactions.length && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => navigate("add")}
+            >
+              Add money <Plus size={17} />
+            </button>
+          )}
+        </div>
       )}
       {!historyError &&
-        items.map((t) => {
-          const sign =
-            t.entryType === "CREDIT" ? "+" : t.entryType === "DEBIT" ? "-" : "";
+        items.map((t, index) => {
+          const credit = t.entryType === "CREDIT";
+          const deposit = t.transactionType === "DEPOSIT";
+          const Icon = deposit ? Plus : credit ? ArrowDownLeft : ArrowUpRight;
+          const other =
+            t.counterpartyName?.trim() ||
+            (t.counterpartyWalletId != null
+              ? `Wallet #${t.counterpartyWalletId}`
+              : "Unknown wallet");
+          const label = deposit
+            ? "Money added"
+            : credit
+              ? `Received from ${other}`
+              : `Sent to ${other}`;
+          const sign = credit ? "+" : t.entryType === "DEBIT" ? "−" : "";
           return (
-            <details key={`${t.transactionId}-${t.entryType}`}>
+            <details
+              className="transaction"
+              key={`${t.transactionId}-${t.entryType}`}
+              style={{ animationDelay: `${Math.min(index, 6) * 35}ms` }}
+            >
               <summary>
-                <span>
-                  {t.transactionType === "DEPOSIT"
-                    ? "Money added"
-                    : t.entryType === "CREDIT"
-                      ? `Received from ${t.counterpartyName ?? "Unknown wallet"}`
-                      : `Sent to ${t.counterpartyName ?? "Unknown wallet"}`}
+                <span
+                  className={`txn-icon ${credit ? "incoming" : "outgoing"}`}
+                >
+                  <Icon size={22} strokeWidth={2} />
                 </span>
-                <strong className={t.entryType.toLowerCase()}>
+                <span className="txn-text">
+                  <strong>{label}</strong>
+                  <span className="txn-sub">
+                    {t.reason ||
+                      (deposit ? "Wallet top-up" : "Wallet transfer")}
+                    <span className="txn-dot"> · </span>
+                    <span className="txn-date">{formatDate(t.createdAt)}</span>
+                  </span>
+                </span>
+                <span className={`txn-amount ${credit ? "credit" : "debit"}`}>
                   {sign}
-                  {hidden ? "₹••••" : `₹${t.amount.toFixed(2)}`}
-                </strong>
+                  {hidden ? "₹••••" : formatMoney(t.amount)}
+                </span>
+                <ChevronDown className="txn-chevron" size={18} />
               </summary>
-              <p className="muted">
-                Transaction ID: {t.transactionId}
-                <br />
-                {t.counterpartyWalletId !== null && (
-                  <>
-                    Counterparty wallet: #{t.counterpartyWalletId}
-                    <br />
-                  </>
+              <div className="txn-detail">
+                <div>
+                  <span>Transaction ID</span>
+                  <strong>#{t.transactionId}</strong>
+                </div>
+                {t.counterpartyWalletId != null && (
+                  <div>
+                    <span>{credit ? "Sender wallet" : "Receiver wallet"}</span>
+                    <strong>#{t.counterpartyWalletId}</strong>
+                  </div>
                 )}
-                Reason: {t.reason || "Not provided"}
-                <br />
-                {t.createdAt.replace("T", " ")}
-              </p>
+                <div>
+                  <span>Reason</span>
+                  <strong>{t.reason || "Not provided"}</strong>
+                </div>
+                <div>
+                  <span>Date and time</span>
+                  <strong>{formatDate(t.createdAt)}</strong>
+                </div>
+              </div>
             </details>
           );
         })}
-    </>
+    </div>
   );
 
-  return (
-    <div className="shell">
-      <nav aria-label="Main">
-        {VIEWS.map(([id, icon, label]) => (
-          <button
-            key={id}
-            aria-current={view === id ? "page" : undefined}
-            onClick={() => setView(id)}
-          >
-            <span aria-hidden="true">{icon}</span>
-            {label}
-          </button>
-        ))}
-      </nav>
-      <main>
-        {offline}
-        {walletError && (
-          <p className="note bad" role="alert">
-            {walletError}
-          </p>
-        )}
-        {transferError && (
-          <p className="note bad" role="alert">
-            {transferError}
-          </p>
-        )}
-        {depositError && (
-          <p className="note bad" role="alert">
-            {depositError}
-          </p>
-        )}
-        {transferMessage && (
-          <p className="note good" role="status">
-            ✓ {transferMessage}
-          </p>
-        )}
-        {depositMessage && (
-          <p className="note good" role="status">
-            ✓ {depositMessage}
-          </p>
-        )}
-        {pendingTransfer && view !== "send" && (
-          <button className="note pending" onClick={() => setView("send")}>
-            {transferLoading
-              ? "Transfer processing."
-              : "Transfer not confirmed."}{" "}
-            ₹{pendingTransfer.amount} to wallet{" "}
-            {pendingTransfer.receiverWalletId}. View
-          </button>
-        )}
-        {walletLoading && (
-          <div className="skeleton tall" aria-label="Loading wallet" />
-        )}
+  if (!token) {
+    return (
+      <div className="auth-layout">
+        <section className="auth-visual" aria-hidden="true">
+          <div className="auth-visual-top">
+            <Brand />
+          </div>
+          <div className="auth-art">
+            <div className="art-ring ring-one" />
+            <div className="art-ring ring-two" />
+            <div className="orb orb-peach" />
+            <div className="orb orb-lilac" />
+            <div className="orb orb-mint" />
+            <div className="art-card art-card-back" />
+            <div className="art-card art-card-front">
+              <Wallet size={36} />
+              <span>₹</span>
+              <div className="art-card-bottom">
+                <span>Digital Wallet</span>
+                <CreditCard size={27} />
+              </div>
+            </div>
+          </div>
+          <div className="auth-visual-copy">
+            <h2>
+              Your wallet.
+              <br />
+              In your hands.
+            </h2>
+            <p>
+              Track every transaction, add balance and send money in one place.
+            </p>
+          </div>
+        </section>
+        <main className="auth-main">
+          <div className="auth-mobile-brand">
+            <Brand />
+          </div>
+          <div className="auth-theme">
+            <button
+              type="button"
+              className="icon-btn glass"
+              title="Cycle appearance"
+              aria-label={`Appearance: ${theme}. Change theme`}
+              onClick={() =>
+                setTheme(
+                  theme === "system"
+                    ? "light"
+                    : theme === "light"
+                      ? "dark"
+                      : "system",
+                )
+              }
+            >
+              {theme === "system" ? (
+                <Monitor size={21} />
+              ) : theme === "light" ? (
+                <Sun size={21} />
+              ) : (
+                <Moon size={21} />
+              )}
+            </button>
+          </div>
+          <div className="auth-content">
+            <div className="auth-heading">
+              <h1>
+                {mode === "login" ? "Welcome back" : "Create your wallet"}
+              </h1>
+              <p>
+                {mode === "login"
+                  ? "Log in to manage your digital wallet."
+                  : "Get started with your personal demo wallet."}
+              </p>
+            </div>
+            {offline}
+            <form onSubmit={handleSubmit} className="auth-form">
+              {mode === "register" && (
+                <label>
+                  Full name
+                  <div className="field-wrap">
+                    <User size={19} />
+                    <input
+                      autoComplete="name"
+                      placeholder="Your name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                      disabled={loading}
+                    />
+                  </div>
+                </label>
+              )}
+              <label>
+                Email address
+                <div className="field-wrap">
+                  <Mail size={19} />
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    placeholder="name@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    disabled={loading}
+                  />
+                </div>
+              </label>
+              <label>
+                Password
+                <div className="field-wrap">
+                  <Lock size={19} />
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    disabled={loading}
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn field-end"
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
+                </div>
+              </label>
+              {error && <Notice>{error}</Notice>}
+              {message && <Notice kind="good">{message}</Notice>}
+              <button
+                className="primary auth-submit"
+                disabled={loading || !online}
+              >
+                {loading ? (
+                  <>
+                    <span className="spinner" /> Please wait…
+                  </>
+                ) : (
+                  <>
+                    {mode === "login" ? "Log in" : "Create account"}
+                    <ArrowUpRight size={20} />
+                  </>
+                )}
+              </button>
+            </form>
+            <p className="auth-switch">
+              {mode === "login" ? "New here?" : "Already have an account?"}{" "}
+              <button
+                type="button"
+                className="inline-link"
+                disabled={loading}
+                onClick={() => {
+                  setMode(mode === "login" ? "register" : "login");
+                  setError("");
+                  setMessage("");
+                  setPassword("");
+                  setShowPassword(false);
+                }}
+              >
+                {mode === "login" ? "Create an account" : "Log in"}
+              </button>
+            </p>
+            <p className="simulation">
+              <ShieldCheck size={17} /> Simulated wallet · No real money moves
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
-        <section key={view} className="screen">
+  return (
+    <div className="app-shell">
+      <aside className="sidebar glass">
+        <Brand />
+        <nav className="nav-list" aria-label="Main navigation">
+          {VIEWS.map(({ id, Icon, label, mobile }) => (
+            <button
+              key={id}
+              type="button"
+              className={`nav-item ${view === id ? "active" : ""}`}
+              aria-current={view === id ? "page" : undefined}
+              onClick={() => navigate(id)}
+            >
+              <Icon size={22} strokeWidth={1.9} />
+              <span className="nav-desktop-label">{label}</span>
+              <span className="nav-mobile-label">{mobile}</span>
+              {view === id && <span className="nav-active-dot" />}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="sidebar-user">
+            <span className="avatar">{initial}</span>
+            <span>
+              <strong>Your account</strong>
+              <small title={email}>{email}</small>
+            </span>
+          </div>
+          <button
+            className="nav-item logout"
+            type="button"
+            disabled={busy}
+            onClick={logOut}
+          >
+            <LogOut size={20} /> Log out
+          </button>
+          <p className="sidebar-disclaimer">
+            <ShieldCheck size={15} /> Demo wallet
+          </p>
+        </div>
+      </aside>
+      <main className="main-content">
+        <header className="topbar">
+          <div>
+            <div className="mobile-brand">
+              <Brand />
+            </div>
+            <p className="page-context">Your personal wallet</p>
+            <h1>{titles[view]}</h1>
+          </div>
+          <div className="topbar-actions">
+            <button
+              className="icon-btn glass"
+              type="button"
+              aria-label={`Appearance: ${theme}. Change theme`}
+              title="Change appearance"
+              onClick={() =>
+                setTheme(
+                  theme === "system"
+                    ? "light"
+                    : theme === "light"
+                      ? "dark"
+                      : "system",
+                )
+              }
+            >
+              {theme === "system" ? (
+                <Monitor size={21} />
+              ) : theme === "light" ? (
+                <Sun size={21} />
+              ) : (
+                <Moon size={21} />
+              )}
+            </button>
+            <button
+              type="button"
+              className="avatar profile-button"
+              title="Account settings"
+              aria-label="Account settings"
+              onClick={() => navigate("settings")}
+            >
+              {initial}
+            </button>
+          </div>
+        </header>
+        <div className="notices">
+          {offline}
+          {walletError && (
+            <Notice>
+              {walletError}{" "}
+              <button
+                type="button"
+                className="inline-link"
+                disabled={busy || walletLoading || !online}
+                onClick={() => setWalletVersion((v) => v + 1)}
+              >
+                Refresh wallet
+              </button>
+            </Notice>
+          )}
+          {transferError && <Notice>{transferError}</Notice>}
+          {depositError && (
+            <Notice dismiss={() => setDepositError("")}>{depositError}</Notice>
+          )}
+          {transferMessage && (
+            <Notice kind="good" dismiss={() => setTransferMessage("")}>
+              {transferMessage}
+            </Notice>
+          )}
+          {depositMessage && (
+            <Notice kind="good" dismiss={() => setDepositMessage("")}>
+              {depositMessage}
+            </Notice>
+          )}
+          {pendingTransfer && (
+            <div className="pending-banner glass" role="status">
+              <AlertCircle size={21} />
+              <div>
+                <strong>
+                  {transferLoading
+                    ? "Transfer processing"
+                    : "Unconfirmed transfer"}
+                </strong>
+                <span>
+                  {hidden ? "₹••••" : `₹${pendingTransfer.amount}`} to wallet #
+                  {pendingTransfer.receiverWalletId}.{" "}
+                  {transferLoading
+                    ? "Please wait."
+                    : "Retry the same request to avoid a duplicate debit."}
+                </span>
+              </div>
+              {view !== "send" && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => navigate("send")}
+                >
+                  View <ChevronRight size={16} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {walletLoading && (
+          <div
+            className="glass skeleton wallet-skeleton"
+            aria-label="Loading wallet"
+          />
+        )}
+        {!wallet && !walletLoading && view !== "settings" && (
+          <div className="glass empty-state">
+            <Wallet size={32} />
+            <strong>Wallet unavailable</strong>
+            <p>Refresh to reconnect to your wallet.</p>
+            <button
+              className="secondary"
+              type="button"
+              disabled={!online || busy}
+              onClick={() => setWalletVersion((v) => v + 1)}
+            >
+              <RefreshCw size={18} /> Refresh wallet
+            </button>
+          </div>
+        )}
+        <section key={view} className="screen" aria-label={titles[view]}>
           {view === "home" && wallet && (
             <>
-              <div className="balance">
-                <p>Wallet {wallet.walletId}</p>
-                <strong key={wallet.balance}>
-                  {hidden ? "₹ ••••••" : `₹${wallet.balance.toFixed(2)}`}
-                </strong>
+              <div
+                className="balance-perspective"
+                onPointerMove={tilt}
+                onPointerLeave={resetTilt}
+              >
+                <div className="balance-card glass">
+                  <div className="balance-copy">
+                    <div className="balance-label">
+                      <span className="mini-icon">
+                        <Wallet size={18} />
+                      </span>{" "}
+                      Available balance{" "}
+                      <button
+                        className="icon-btn balance-eye"
+                        type="button"
+                        aria-label={hidden ? "Show balance" : "Hide balance"}
+                        aria-pressed={hidden}
+                        onClick={() => setHidden((v) => !v)}
+                      >
+                        {hidden ? <EyeOff size={21} /> : <Eye size={21} />}
+                      </button>
+                    </div>
+                    <div
+                      className="balance-amount"
+                      key={hidden ? "hidden" : wallet.balance}
+                    >
+                      {hidden ? "₹ ••••••" : formatMoney(wallet.balance)}
+                    </div>
+                    <div className="balance-bottom">
+                      <span className="balance-id">
+                        Wallet ID <strong>#{wallet.walletId}</strong>
+                      </span>
+                      <button
+                        className="icon-btn balance-refresh"
+                        type="button"
+                        title="Refresh wallet balance"
+                        aria-label="Refresh wallet balance"
+                        disabled={busy || walletLoading || !online}
+                        onClick={() => {
+                          setWalletVersion((v) => v + 1);
+                          setHistoryVersion((v) => v + 1);
+                        }}
+                      >
+                        <RefreshCw size={17} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="balance-art" aria-hidden="true">
+                    <div className="orb orb-peach" />
+                    <div className="orb orb-lilac" />
+                    <div className="orb orb-mint" />
+                    <div className="mini-wallet mini-wallet-back" />
+                    <div className="mini-wallet mini-wallet-front">
+                      <Wallet size={26} />
+                      <span>₹</span>
+                      <div>
+                        <span>Digital Wallet</span>
+                        <CreditCard size={23} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="section-heading">
+                <h2>Quick actions</h2>
+              </div>
+              <div className="quick-actions">
                 <button
-                  onClick={() => setHidden(!hidden)}
-                  aria-pressed={hidden}
+                  type="button"
+                  className="action-card glass"
+                  onClick={() => navigate("add")}
                 >
-                  {hidden ? "Show balance" : "Hide balance"}
+                  <span className="action-icon add-icon">
+                    <Plus size={25} />
+                  </span>
+                  <span>
+                    <strong>Add money</strong>
+                    <small>Top up your wallet</small>
+                  </span>
+                  <ChevronRight size={20} className="action-chevron" />
+                </button>
+                <button
+                  type="button"
+                  className="action-card glass"
+                  onClick={() => navigate("send")}
+                >
+                  <span className="action-icon send-icon">
+                    <ArrowUpRight size={25} />
+                  </span>
+                  <span>
+                    <strong>Send money</strong>
+                    <small>Transfer to another wallet</small>
+                  </span>
+                  <ChevronRight size={20} className="action-chevron" />
                 </button>
               </div>
-              <div className="quick">
-                <button className="primary" onClick={() => setView("add")}>
-                  Add money
-                </button>
-                <button className="secondary" onClick={() => setView("send")}>
-                  Send money
-                </button>
+              <div className="glass activity-panel">
+                <div className="section-heading">
+                  <h2>Recent activity</h2>
+                  <button
+                    type="button"
+                    className="inline-link"
+                    onClick={() => navigate("history")}
+                  >
+                    View all <ChevronRight size={16} />
+                  </button>
+                </div>
+                {history(transactions.slice(0, 4))}
               </div>
-              <h2>Recent activity</h2>
-              {history(transactions.slice(0, 3))}
             </>
           )}
-
           {view === "add" && wallet && (
-            <form onSubmit={handleDeposit} className="panel">
-              <h2>Add money</h2>
-              <label>
-                Amount (₹)
-                <input
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={depositAmount}
-                  onChange={(e) => setDepositAmount(e.target.value)}
-                  disabled={busy || pendingTransfer !== null}
-                  required
-                />
-              </label>
-              <label>
-                Reason (optional)
-                <textarea
-                  placeholder="What are you adding money for?"
-                  value={depositReason}
-                  onChange={(e) => setDepositReason(e.target.value)}
-                  maxLength={150}
-                  rows={3}
-                  disabled={busy || pendingTransfer !== null}
-                />
-                <small className="muted">
-                  {depositReason.length}/150 characters
-                </small>
-              </label>
-              <button
-                className="primary"
-                disabled={!online || busy || pendingTransfer !== null}
+            <div className="operation-layout">
+              <form
+                className="glass panel operation-form"
+                onSubmit={handleDeposit}
               >
-                {depositLoading ? "Processing..." : "Add money"}
-              </button>
-              {pendingTransfer && (
-                <p className="muted">Resolve the unconfirmed transfer first.</p>
-              )}
-            </form>
+                <div className="operation-title">
+                  <span className="action-icon add-icon">
+                    <Plus size={26} />
+                  </span>
+                  <div>
+                    <h2>Top up wallet</h2>
+                    <p>Add simulated funds to your balance.</p>
+                  </div>
+                </div>
+                <label>
+                  Amount
+                  <div className="amount-field">
+                    <span>₹</span>
+                    <input
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={depositAmount}
+                      onChange={(e) => setDepositAmount(e.target.value)}
+                      disabled={blocked}
+                      required
+                    />
+                  </div>
+                </label>
+                <AmountPresets
+                  value={depositAmount}
+                  onChange={setDepositAmount}
+                  disabled={blocked}
+                />
+                <label>
+                  Reason <span className="optional">(optional)</span>
+                  <textarea
+                    rows={3}
+                    maxLength={150}
+                    placeholder="What are you adding money for?"
+                    value={depositReason}
+                    onChange={(e) => setDepositReason(e.target.value)}
+                    disabled={blocked}
+                  />
+                  <small className="char-count">
+                    {depositReason.length}/150
+                  </small>
+                </label>
+                {pendingTransfer && (
+                  <Notice kind="info">
+                    Resolve your unconfirmed transfer first.{" "}
+                    <button
+                      className="inline-link"
+                      type="button"
+                      onClick={() => navigate("send")}
+                    >
+                      View transfer
+                    </button>
+                  </Notice>
+                )}
+                <button className="primary" disabled={blocked}>
+                  {depositLoading ? (
+                    <>
+                      <span className="spinner" /> Processing…
+                    </>
+                  ) : (
+                    <>
+                      Add money <Plus size={20} />
+                    </>
+                  )}
+                </button>
+              </form>
+              <aside className="glass operation-summary">
+                <div className="summary-icon">
+                  <Wallet size={24} />
+                </div>
+                <h3>Destination wallet</h3>
+                <span className="muted">Wallet #{wallet.walletId}</span>
+                <div className="summary-rule" />
+                <span className="muted">Current balance</span>
+                <strong className="summary-balance">
+                  {hidden ? "₹••••" : formatMoney(wallet.balance)}
+                </strong>
+                <p className="summary-note">
+                  <ShieldCheck size={17} /> This is a simulated top-up. No bank
+                  account is charged.
+                </p>
+              </aside>
+            </div>
           )}
-
           {view === "send" && wallet && (
-            <form onSubmit={handleTransfer} className="panel">
-              <h2>Send money</h2>
-              <label>
-                Receiver wallet ID
-                <input
-                  inputMode="numeric"
-                  value={receiverWalletId}
-                  onChange={(e) => setReceiverWalletId(e.target.value)}
-                  disabled={busy || pendingTransfer !== null}
-                  required
-                />
-              </label>
-              <label>
-                Amount (₹)
-                <input
-                  inputMode="decimal"
-                  placeholder="0.00"
+            <div className="operation-layout">
+              <form
+                className="glass panel operation-form"
+                onSubmit={handleTransfer}
+              >
+                <div className="operation-title">
+                  <span className="action-icon send-icon">
+                    <ArrowUpRight size={26} />
+                  </span>
+                  <div>
+                    <h2>
+                      {pendingTransfer ? "Retry transfer" : "Send to a wallet"}
+                    </h2>
+                    <p>
+                      {pendingTransfer
+                        ? "Your original request is locked for safe retry."
+                        : "Move balance to another registered wallet."}
+                    </p>
+                  </div>
+                </div>
+                <label>
+                  Receiver wallet ID
+                  <div className="field-wrap">
+                    <User size={19} />
+                    <input
+                      inputMode="numeric"
+                      placeholder="Enter wallet ID"
+                      value={receiverWalletId}
+                      onChange={(e) => setReceiverWalletId(e.target.value)}
+                      disabled={blocked}
+                      required
+                    />
+                  </div>
+                </label>
+                <label>
+                  Amount
+                  <div className="amount-field">
+                    <span>₹</span>
+                    <input
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={transferAmount}
+                      onChange={(e) => setTransferAmount(e.target.value)}
+                      disabled={blocked}
+                      required
+                    />
+                  </div>
+                </label>
+                <AmountPresets
                   value={transferAmount}
-                  onChange={(e) => setTransferAmount(e.target.value)}
-                  disabled={busy || pendingTransfer !== null}
-                  required
+                  onChange={setTransferAmount}
+                  disabled={blocked}
                 />
-              </label>
-              <label>
-                Reason (optional)
-                <textarea
-                  placeholder="What is this transfer for?"
-                  value={transferReason}
-                  onChange={(e) => setTransferReason(e.target.value)}
-                  maxLength={150}
-                  rows={3}
-                  disabled={busy || pendingTransfer !== null}
-                />
-                <small className="muted">
-                  {transferReason.length}/150 characters
-                </small>
-              </label>
-              <button className="primary" disabled={!online || busy}>
-                {transferLoading
-                  ? "Processing..."
-                  : pendingTransfer
-                    ? "Retry transfer"
-                    : "Send money"}
-              </button>
-            </form>
-          )}
-
-          {view === "history" && wallet && (
-            <>
-              <h2>History</h2>
-              <input
-                aria-label="Search transactions"
-                type="search"
-                placeholder="Search name, reason, amount or ID"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <div className="quick">
-                <select
-                  aria-label="Filter by entry"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                >
-                  <option value="ALL">All entries</option>
-                  <option value="CREDIT">Money in</option>
-                  <option value="DEBIT">Money out</option>
-                </select>
+                <label>
+                  Reason <span className="optional">(optional)</span>
+                  <textarea
+                    rows={3}
+                    maxLength={150}
+                    placeholder="What is this transfer for?"
+                    value={transferReason}
+                    onChange={(e) => setTransferReason(e.target.value)}
+                    disabled={blocked}
+                  />
+                  <small className="char-count">
+                    {transferReason.length}/150
+                  </small>
+                </label>
                 <button
-                  className="secondary"
+                  className="primary"
+                  disabled={!online || busy || walletLoading}
+                >
+                  {transferLoading ? (
+                    <>
+                      <span className="spinner" /> Processing…
+                    </>
+                  ) : (
+                    <>
+                      {pendingTransfer
+                        ? "Retry same transfer"
+                        : "Review transfer"}
+                      <ArrowUpRight size={20} />
+                    </>
+                  )}
+                </button>
+              </form>
+              <aside className="glass operation-summary">
+                <div className="summary-icon">
+                  <Wallet size={24} />
+                </div>
+                <h3>From your wallet</h3>
+                <span className="muted">Wallet #{wallet.walletId}</span>
+                <div className="summary-rule" />
+                <span className="muted">Available balance</span>
+                <strong className="summary-balance">
+                  {hidden ? "₹••••" : formatMoney(wallet.balance)}
+                </strong>
+                <p className="summary-note">
+                  <ShieldCheck size={17} /> Check the receiver wallet ID before
+                  confirming. Retries reuse the original transfer key.
+                </p>
+              </aside>
+            </div>
+          )}
+          {view === "history" && wallet && (
+            <div className="glass activity-panel history-panel">
+              <div className="history-toolbar">
+                <div className="field-wrap search-field">
+                  <Search size={20} />
+                  <input
+                    type="search"
+                    aria-label="Search transactions"
+                    placeholder="Search name, reason, amount or ID"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="icon-btn field-end"
+                      aria-label="Clear search"
+                      onClick={() => setQuery("")}
+                    >
+                      <X size={17} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  className="secondary refresh-button"
+                  type="button"
+                  aria-label="Refresh transaction history"
                   disabled={historyLoading || !online}
                   onClick={() => setHistoryVersion((v) => v + 1)}
                 >
-                  Refresh
+                  <RefreshCw
+                    size={18}
+                    className={historyLoading ? "rotating" : ""}
+                  />
+                  <span>Refresh</span>
                 </button>
               </div>
-              {history(shown)}
-            </>
-          )}
-
-          {view === "settings" && (
-            <div className="panel">
-              <h2>Settings</h2>
-              <p className="muted">Logged in as {email}</p>
-              <label>
-                Appearance
-                <select
-                  value={theme}
-                  onChange={(e) => setTheme(e.target.value)}
+              <div className="history-filters">
+                <div className="filter-group" aria-label="Filter transactions">
+                  {[
+                    { id: "ALL", text: "All" },
+                    { id: "CREDIT", text: "Money in" },
+                    { id: "DEBIT", text: "Money out" },
+                  ].map(({ id, text }) => (
+                    <button
+                      className={`chip ${filter === id ? "selected" : ""}`}
+                      type="button"
+                      aria-pressed={filter === id}
+                      key={id}
+                      onClick={() => setFilter(id)}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={hidden ? "Show amounts" : "Hide amounts"}
+                  aria-pressed={hidden}
+                  onClick={() => setHidden((v) => !v)}
                 >
-                  <option value="system">System default</option>
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select>
-              </label>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => {
-                  handleLogout();
-                  setView("home");
-                  setQuery("");
-                  setFilter("ALL");
-                  setHidden(false);
-                }}
-              >
-                Log out
-              </button>
+                  {hidden ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+              {!historyLoading && !historyError && (
+                <p className="results-count">
+                  {shown.length}{" "}
+                  {shown.length === 1 ? "transaction" : "transactions"}
+                </p>
+              )}
+              {history(shown)}
+            </div>
+          )}
+          {view === "settings" && (
+            <div className="settings-grid">
+              <section className="glass panel settings-panel">
+                <h2>Account</h2>
+                <div className="account-row">
+                  <span className="avatar account-avatar">{initial}</span>
+                  <div>
+                    <strong>Your wallet</strong>
+                    <p>{email}</p>
+                    {wallet && <small>Wallet #{wallet.walletId}</small>}
+                  </div>
+                </div>
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={busy}
+                  onClick={logOut}
+                >
+                  <LogOut size={19} /> Log out
+                </button>
+              </section>
+              <section className="glass panel settings-panel">
+                <h2>Appearance</h2>
+                <p>Match your device or choose a theme.</p>
+                <ThemeChoices theme={theme} setTheme={setTheme} />
+                <div className="setting-row">
+                  <div>
+                    <strong>Interface animations</strong>
+                    <p>Motion, depth and transitions</p>
+                  </div>
+                  <button
+                    className={`toggle ${motionEnabled ? "on" : ""}`}
+                    role="switch"
+                    aria-label="Interface animations"
+                    aria-checked={motionEnabled}
+                    type="button"
+                    onClick={() => setMotionEnabled((v) => !v)}
+                  >
+                    <span />
+                  </button>
+                </div>
+                <div className="setting-row">
+                  <div>
+                    <strong>Hide amounts</strong>
+                    <p>Keep balances and activity private</p>
+                  </div>
+                  <button
+                    className={`toggle ${hidden ? "on" : ""}`}
+                    role="switch"
+                    aria-label="Hide amounts"
+                    aria-checked={hidden}
+                    type="button"
+                    onClick={() => setHidden((v) => !v)}
+                  >
+                    <span />
+                  </button>
+                </div>
+              </section>
+              <section className="glass panel settings-panel about-panel">
+                <span className="summary-icon">
+                  <ShieldCheck size={24} />
+                </span>
+                <div>
+                  <h2>About this wallet</h2>
+                  <p>
+                    Digital Wallet is a portfolio demo. Deposits and transfers
+                    use simulated balances, not real money.
+                  </p>
+                </div>
+              </section>
             </div>
           )}
         </section>
+        <footer className="main-footer">
+          <ShieldCheck size={15} /> Demo wallet · No real money moves
+        </footer>
       </main>
+      <dialog
+        className="review-dialog glass"
+        ref={reviewDialog}
+        onCancel={() => setReview(false)}
+        aria-labelledby="review-title"
+      >
+        {wallet && (
+          <div className="review-content">
+            <div className="review-top">
+              <span className="action-icon send-icon">
+                <ArrowUpRight size={25} />
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Close review"
+                onClick={() => setReview(false)}
+              >
+                <X size={21} />
+              </button>
+            </div>
+            <h2 id="review-title">Review transfer</h2>
+            <p>Confirm the recipient and amount.</p>
+            <strong className="review-amount">₹{transferAmount.trim()}</strong>
+            <dl>
+              <div>
+                <dt>From</dt>
+                <dd>Wallet #{wallet.walletId}</dd>
+              </div>
+              <div>
+                <dt>To</dt>
+                <dd>Wallet #{receiverWalletId.trim()}</dd>
+              </div>
+              <div>
+                <dt>Reason</dt>
+                <dd>{transferReason.trim() || "Not provided"}</dd>
+              </div>
+            </dl>
+            <button
+              className="primary"
+              type="button"
+              disabled={busy || !online}
+              onClick={() => void handleTransfer(undefined, true)}
+            >
+              Confirm transfer <ArrowUpRight size={20} />
+            </button>
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => setReview(false)}
+            >
+              <ArrowLeft size={18} /> Edit transfer
+            </button>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }
