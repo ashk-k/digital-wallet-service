@@ -36,6 +36,8 @@ async function request<T>(
 
   const response = await fetch(`${BASE}${path}`, {
     method,
+    // Never let the browser HTTP cache retain wallet API responses.
+    cache: 'no-store',
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })

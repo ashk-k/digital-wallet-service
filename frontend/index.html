@@ -2,11 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#eeedf9" />
+    <meta name="description" content="A personal digital wallet for simulated deposits and transfers." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Digital Wallet" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/pwa/icon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/pwa/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Digital Wallet</title>
     <script>
-      try { document.documentElement.dataset.theme = localStorage.getItem("wallet_theme") || "system"; } catch {}
+      try {
+        const saved = localStorage.getItem("wallet_theme");
+        document.documentElement.dataset.theme = saved === "dark" || saved === "light" ? saved : "system";
+        const dark = saved === "dark" || (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#19182b" : "#eeedf9");
+      } catch {}
     </script>
   </head>
   <body>
